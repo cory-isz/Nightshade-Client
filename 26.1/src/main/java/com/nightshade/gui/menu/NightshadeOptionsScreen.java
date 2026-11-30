@@ -68,6 +68,8 @@ public final class NightshadeOptionsScreen extends NsMenuScreen {
         grid.add(new MenuTiles.Tile("video", com.nightshade.compat.SodiumCompat.loaded() ? "Video (Sodium)" : "Video",
                 com.nightshade.compat.SodiumCompat.loaded() ? "Sodium's video settings: graphics, performance, quality..." : "Render distance, graphics, brightness, GUI scale...",
                 PixelIcons.ICON_VIDEO, () -> open(com.nightshade.compat.SodiumCompat.videoSettings(this, () -> new VideoSettingsScreen(this, minecraft, o))), true, false));
+        grid.add(new MenuTiles.Tile("boost", "Boost FPS", "Install the best performance mods in one click, and test your FPS", PixelIcons.ICON_STATS,
+                () -> open(new PerformancePackScreen(this)), true, false));
         grid.add(new MenuTiles.Tile("controls", "Controls", "Key binds and mouse settings", PixelIcons.ICON_CONTROLS, () -> open(new ControlsScreen(this, o)), true, false));
         grid.add(new MenuTiles.Tile("sound", "Music & Sounds", "Volume for each sound category", PixelIcons.ICON_SOUND, () -> open(new SoundOptionsScreen(this, o)), true, false));
         grid.add(new MenuTiles.Tile("skin", "Skin", "Skin layers and main hand", PixelIcons.ICON_SKIN, () -> open(new SkinCustomizationScreen(this, o)), true, false));

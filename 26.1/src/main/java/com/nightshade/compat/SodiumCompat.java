@@ -29,8 +29,13 @@ public final class SodiumCompat {
         if (LOADED && !failed) {
             try {
                 if (createScreen == null) {
-                    createScreen = Class.forName("net.caffeinemc.mods.sodium.client.gui.VideoSettingsScreen")
-                            .getMethod("createScreen", Screen.class);
+                    Class<?> cls;
+                    try {
+                        cls = Class.forName("net.caffeinemc.mods.sodium.client.gui.VideoSettingsScreen"); // Sodium 0.8+
+                    } catch (ClassNotFoundException e) {
+                        cls = Class.forName("net.caffeinemc.mods.sodium.client.gui.SodiumOptionsGUI"); // Sodium 0.6 / 0.7
+                    }
+                    createScreen = cls.getMethod("createScreen", Screen.class);
                 }
                 Object screen = createScreen.invoke(null, parent);
                 if (screen instanceof Screen s) {

@@ -200,7 +200,9 @@ public final class CrosshairPattern {
     public void draw(net.minecraft.client.gui.GuiGraphics ctx, float cx, float cy, int pixel, int color, boolean outline, int outlineColor) {
         float gs = CustomCrosshair.guiScale();
         ctx.pose().pushMatrix();
-        ctx.pose().translate(cx, cy);
+        // Snap the centre to a whole screen pixel: otherwise every cell straddles two pixels at some window sizes and
+        // GUI scales, and the arms look blurry or uneven.
+        ctx.pose().translate(Math.round(cx * gs) / gs, Math.round(cy * gs) / gs);
         ctx.pose().scale(1f / gs, 1f / gs);
         int origin = -HALF * pixel - pixel / 2;
         if (outline) {

@@ -16,6 +16,15 @@ public abstract class SingleQuadParticleMixin {
     @ModifyExpressionValue(method = "renderRotatedQuad(Lcom/mojang/blaze3d/vertex/VertexConsumer;Lorg/joml/Quaternionf;FFFF)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/particle/SingleQuadParticle;getQuadSize(F)F"))
     private float nightshade$size(float size) {
-        return Particles.drawSize(this, size);
+        return com.nightshade.compat.SodiumCompat.loaded() ? size : Particles.drawSize(this, size);
+    }
+
+    /**
+     * Sodium 0.7 (Minecraft 1.21.8) draws particles itself and never runs renderRotatedQuad, so with Sodium the size is
+     * applied where it reads getQuadSize instead (only one of the two hooks ever changes the size).
+     */
+    @com.llamalad7.mixinextras.injector.ModifyReturnValue(method = "getQuadSize(F)F", at = @At("RETURN"))
+    private float nightshade$sodiumSize(float size) {
+        return com.nightshade.compat.SodiumCompat.loaded() ? Particles.drawSize(this, size) : size;
     }
 }

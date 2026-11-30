@@ -168,6 +168,10 @@ public final class SetupWizardScreen extends NsMenuScreen {
         applyPerformance(performance);
         done();
         NightshadeClient.client().notifications().success("Nightshade", "All set - press Right Shift any time to change things");
+        if (performance >= 1 && com.nightshade.mods.PerformancePack.loadedCount() < com.nightshade.mods.PerformancePack.PARTS.size()) {
+            // Balanced / Max FPS: offer the performance mods right away
+            minecraft.gui.setScreen(new PerformancePackScreen(minecraft.gui.screen()));
+        }
     }
 
     private void finishSkipped() {

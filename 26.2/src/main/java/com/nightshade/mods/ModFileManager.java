@@ -288,6 +288,15 @@ public final class ModFileManager {
         return true;
     }
 
+    /** Deletes a jar Nightshade installed (now, or when the game exits if Windows keeps it locked). */
+    public void deleteFile(Path jar) {
+        try {
+            Files.deleteIfExists(jar);
+        } catch (IOException e) {
+            deferred.add(new String[]{"delete", jar.toString()});
+        }
+    }
+
     private Path currentLocation(ModEntry entry) {
         ModEntry.State state = entry.state();
         if (state == ModEntry.State.PENDING_DISABLE) {

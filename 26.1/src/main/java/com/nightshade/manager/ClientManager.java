@@ -99,6 +99,7 @@ public final class ClientManager {
         });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("nightshade", "hud"), (context, tickCounter) -> {
             frameTimes.onFrame();
+            com.nightshade.mods.PerformancePack.onFrame();
             if (mc.options.hideGui) {
                 return;
             }
