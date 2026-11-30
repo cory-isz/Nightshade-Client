@@ -97,6 +97,7 @@ public final class NightshadePauseScreen extends NsMenuScreen {
         list.add(new Row("profiles", "Profiles", profile == null ? "" : profile, PixelIcons.ICON_STAR,
                 () -> minecraft.gui.setScreen(new ProfilesScreen(this)), true, false));
         list.add(new Row("cosmetics", "Wardrobe", "", PixelIcons.ICON_SKIN, () -> minecraft.gui.setScreen(new WardrobeScreen(this)), true, false));
+        list.add(new Row("skins", "Skins", "", PixelIcons.MENU_ACCOUNTS, () -> minecraft.gui.setScreen(new SkinScreen(this)), true, false));
         list.add(new Row("replays", "Replays", "", PixelIcons.MENU_PLAY, () -> minecraft.gui.setScreen(new ReplaysScreen(this)), true, false));
         list.add(new Row("shots", "Screenshots", "", PixelIcons.ICON_EYE, () -> minecraft.gui.setScreen(new ScreenshotsScreen(this)), true, false));
         list.add(new Row("mods", "Mods", MOD_COUNT + " installed", PixelIcons.MENU_MODS,

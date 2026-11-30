@@ -23,6 +23,7 @@ public abstract class AvatarCosmeticsMixin {
         if (mc.player == null || state.id != mc.player.getId() || state.skin == null) {
             return;
         }
+        state.skin = com.nightshade.account.LocalSkin.apply(state.skin); // Skins page: try-on / just-worn skin
         if (com.nightshade.cosmetic.CosmeticLayer.applies(state)) {
             String worn = com.nightshade.cosmetic.Wardrobe.equipped(com.nightshade.cosmetic.Catalog.Category.CAPES);
             if (worn != null && worn.startsWith("cape_")) {

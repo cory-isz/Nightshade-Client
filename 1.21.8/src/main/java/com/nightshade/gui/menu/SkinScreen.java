@@ -1,77 +1,211 @@
 package com.nightshade.gui.menu;
 
-import com.nightshade.net.Http;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.nightshade.NightshadeClient;
 import com.nightshade.account.Account;
+import com.nightshade.account.LocalSkin;
+import com.nightshade.account.SkinLibrary;
 import com.nightshade.account.SkinService;
-import com.nightshade.gui.NsScreen;
 import com.nightshade.gui.widget.NsButton;
 import com.nightshade.module.interfaces.Notifications;
+import com.nightshade.net.Http;
+import com.nightshade.render.ColorUtil;
 import com.nightshade.render.Fonts;
 import com.nightshade.render.RenderUtil;
 import com.nightshade.render.Theme;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.entity.state.PlayerRenderState;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.Util;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.client.resources.PlayerSkin;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.lwjgl.PointerBuffer;
+import org.lwjgl.glfw.GLFW;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.tinyfd.TinyFileDialogs;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
-/** Preview and upload a skin for the active Microsoft (premium) account. */
-public final class SkinScreen extends com.nightshade.gui.menu.NsMenuScreen {
-    private static final ResourceLocation PREVIEW_ID = ResourceLocation.fromNamespaceAndPath("nightshade", "skin_preview");
+/**
+ * Skins: a library of saved skins (from a file, from another player, or the one you wear now), a 3D preview, "Try on"
+ * (only you see it) and "Wear" (uploads it to your Microsoft account so everyone sees it).
+ */
+public final class SkinScreen extends NsMenuScreen {
+    private static final int PREVIEW_ENTITY_ID = -4242;
+    private static final long WEAR_COOLDOWN_MS = 15_000L;
+    private static final long RATE_LIMIT_COOLDOWN_MS = 60_000L;
+    /** Test hook: a stand-in access token so the self-test can wear skins on its offline account. */
+    @Nullable
+    public static String tokenForTest;
 
     @Nullable
     private final Screen parent;
     private final SkinService service = new SkinService();
-    private byte[] png;
-    private String fileName;
-    private boolean legacyFormat;
-    private boolean slim;
-    private boolean previewLoaded;
+    private final Map<String, ResourceLocation> textures = new HashMap<>();
+    private List<SkinLibrary.Entry> entries = List.of();
+    @Nullable
+    private String selectedId;
     private volatile String status = "";
     private volatile int statusColor = Theme.TEXT_DIM;
     private volatile boolean busy;
+    private volatile long cooldownUntil;
+    private EditBox nameField;
+    private float yaw = 20f;
+    private float pitch = 0f;
+    private boolean dragging;
+    private double scroll;
 
-    private final NsButton choose = new NsButton("Choose PNG...", NsButton.Style.SECONDARY, this::chooseFile);
-    private final NsButton model = new NsButton("Model: Classic", NsButton.Style.GHOST, this::toggleModel);
-    private final NsButton upload = new NsButton("Upload skin", NsButton.Style.PRIMARY, this::upload);
-    private final NsButton reset = new NsButton("Reset to default", NsButton.Style.DANGER, this::reset);
+    private final NsButton addFile = new NsButton("Add PNG...", NsButton.Style.SECONDARY, this::chooseFile);
+    private final NsButton saveCurrent = new NsButton("Save my skin", NsButton.Style.SECONDARY, this::saveCurrent);
+    private final NsButton copy = new NsButton("Copy", NsButton.Style.SECONDARY, this::copyPlayer);
+    private final NsButton model = new NsButton("Arms: Classic", NsButton.Style.GHOST, this::toggleModel);
+    private final NsButton tryOn = new NsButton("Try on", NsButton.Style.SECONDARY, this::tryOn);
+    private final NsButton wear = new NsButton("Wear", NsButton.Style.PRIMARY, this::wear);
+    private final NsButton delete = new NsButton("Delete", NsButton.Style.DANGER, this::deleteSelected);
+    private final NsButton reset = new NsButton("Default", NsButton.Style.GHOST, this::reset);
     private final NsButton back = new NsButton("Back", NsButton.Style.SECONDARY, this::onClose);
 
-    private int panelX;
-    private int panelY;
-    private int panelW;
-    private int panelH;
+    // layout (worked out each frame)
+    private int px1, py1, px2, py2, lx2, gx1, gy1, gy2;
 
     public SkinScreen(@Nullable Screen parent) {
-        super(Component.literal("Skin"));
+        super(Component.literal("Skins"));
         this.parent = parent;
+    }
+
+    // ------------------------------------------------------------------ state
+
+    private SkinLibrary library() {
+        return SkinLibrary.get();
     }
 
     private Account account() {
         return NightshadeClient.client().accounts().active();
     }
 
-    private boolean canChange() {
+    @Nullable
+    private String token() {
+        if (tokenForTest != null) {
+            return tokenForTest;
+        }
         Account account = account();
-        return NightshadeClient.client().accounts().isPremium() && account.accessToken() != null && account.accessToken().length() > 20;
+        if (!NightshadeClient.client().accounts().isPremium() || account.accessToken() == null || account.accessToken().length() <= 20) {
+            return null;
+        }
+        return account.accessToken();
     }
 
-    private void toggleModel() {
-        slim = !slim;
-        model.label(slim ? "Model: Slim" : "Model: Classic");
+    private boolean canWear() {
+        return token() != null;
+    }
+
+    @Nullable
+    private SkinLibrary.Entry selected() {
+        return library().byId(selectedId);
+    }
+
+    private void refresh() {
+        entries = library().entries();
+        if (selectedId == null || library().byId(selectedId) == null) {
+            String worn = library().worn();
+            selectedId = worn != null && library().byId(worn) != null ? worn : entries.isEmpty() ? null : entries.get(0).id;
+        }
+        SkinLibrary.Entry e = selected();
+        model.label(e != null && e.slim ? "Arms: Slim" : "Arms: Classic");
+    }
+
+    private void select(SkinLibrary.Entry e) {
+        selectedId = e.id;
+        refresh();
+    }
+
+    private void setStatus(String text, int color) {
+        status = text;
+        statusColor = color;
+    }
+
+    @Override
+    protected void init() {
+        nameField = new EditBox(font, 0, 0, 100, 14, Component.literal("Player name"));
+        nameField.setMaxLength(16);
+        nameField.setBordered(false);
+        nameField.setTextColor(Theme.TEXT);
+        nameField.setHint(Component.literal("Player name"));
+        addWidget(nameField);
+        refresh();
+    }
+
+    /** Preview texture for a saved skin (64x32 skins upgraded to 64x64 like Minecraft does). */
+    @Nullable
+    private ResourceLocation texture(SkinLibrary.Entry e) {
+        ResourceLocation id = textures.get(e.id);
+        if (id != null) {
+            return id;
+        }
+        try {
+            NativeImage image = NativeImage.read(library().png(e));
+            if (image.getHeight() == 32) {
+                image = LocalSkin.upgradeLegacy(image);
+            }
+            id = ResourceLocation.fromNamespaceAndPath("nightshade", "skinlib/" + e.id);
+            minecraft.getTextureManager().register(id, new DynamicTexture(() -> "nightshade skin " + e.id, image));
+            textures.put(e.id, id);
+            return id;
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private void forgetTexture(String entryId) {
+        ResourceLocation id = textures.remove(entryId);
+        if (id != null) {
+            minecraft.getTextureManager().release(id);
+        }
+    }
+
+    // ------------------------------------------------------------------ actions
+
+    private interface Call {
+        void call() throws Exception;
+    }
+
+    private void run(String working, Call call) {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        setStatus(working, Theme.accentLight());
+        CompletableFuture.runAsync(() -> {
+            try {
+                call.call();
+            } catch (SkinService.RateLimited e) {
+                cooldownUntil = System.currentTimeMillis() + RATE_LIMIT_COOLDOWN_MS;
+                setStatus(e.getMessage(), Theme.DANGER);
+            } catch (Exception e) {
+                setStatus(e instanceof java.io.IOException && e.getMessage() != null && !(e instanceof java.net.ConnectException)
+                        ? e.getMessage() : Http.describe(e), Theme.DANGER);
+            } finally {
+                busy = false;
+            }
+        }, Util.nonCriticalIoPool());
+    }
+
+    private void onRender(Runnable r) {
+        minecraft.execute(r);
     }
 
     private void chooseFile() {
@@ -86,70 +220,191 @@ public final class SkinScreen extends com.nightshade.gui.menu.NsMenuScreen {
         }
     }
 
-    /** Loads and validates a skin file (also used by the test). Returns an error message or null. */
+    /** Dropping PNG files onto the window adds them too. */
+    @Override
+    public void onFilesDrop(List<Path> paths) {
+        for (Path path : paths) {
+            if (path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".png")) {
+                load(path);
+            }
+        }
+    }
+
+    /** Adds a skin file to the library and selects it. Returns an error message or null (also used by the test). */
     @Nullable
     public String load(Path path) {
         try {
-            byte[] bytes = Files.readAllBytes(path);
-            NativeImage image = NativeImage.read(bytes);
-            if (image.getWidth() != 64 || (image.getHeight() != 64 && image.getHeight() != 32)) {
-                image.close();
-                return fail("A skin must be 64x64 (or legacy 64x32) pixels");
+            byte[] png = Files.readAllBytes(path);
+            String problem = SkinLibrary.validate(png);
+            if (problem != null) {
+                setStatus(problem, Theme.DANGER);
+                return problem;
             }
-            legacyFormat = image.getHeight() == 32;
-            minecraft.getTextureManager().register(PREVIEW_ID, new DynamicTexture(() -> "nightshade skin preview", image));
-            png = bytes;
-            fileName = path.getFileName().toString();
-            previewLoaded = true;
-            status = "Ready to upload " + fileName;
-            statusColor = Theme.TEXT_MUTED;
+            SkinLibrary.Entry e = library().add(path.getFileName().toString(), png, guessSlim(png), "file");
+            forgetTexture(e.id);
+            select(e);
+            setStatus("Saved " + e.name + (e.slim ? " (slim arms detected)" : ""), Theme.SUCCESS);
             return null;
-        } catch (Exception e) {
-            return fail("Not a valid PNG image");
+        } catch (Exception ex) {
+            String msg = ex instanceof java.io.IOException && ex.getMessage() != null ? ex.getMessage() : "Not a valid PNG image";
+            setStatus(msg, Theme.DANGER);
+            return msg;
         }
     }
 
-    private String fail(String message) {
-        status = message;
-        statusColor = Theme.DANGER;
-        return message;
+    /** Slim skins leave the outer column of each arm empty. */
+    private static boolean guessSlim(byte[] png) {
+        try (NativeImage image = NativeImage.read(png)) {
+            if (image.getHeight() != 64) {
+                return false;
+            }
+            return ((image.getPixel(54, 20) >>> 24) == 0) && ((image.getPixel(55, 31) >>> 24) == 0);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
-    private void upload() {
-        if (png == null || busy || !canChange()) {
+    private void copyPlayer() {
+        String name = nameField.getValue().trim();
+        if (name.isEmpty()) {
+            setStatus("Type a player name first", Theme.WARNING);
             return;
         }
-        run("Uploading...", () -> service.upload(account().accessToken(), png, slim), "Skin uploaded - other players see it after they reload your skin");
+        run("Looking up " + name + "...", () -> {
+            SkinService.Fetched f = service.player(name);
+            SkinLibrary.Entry e = library().add(f.name(), f.png(), f.slim(), "player:" + f.name());
+            onRender(() -> {
+                forgetTexture(e.id);
+                select(e);
+                nameField.setValue("");
+            });
+            setStatus("Saved " + f.name() + "'s skin - Try on or Wear it", Theme.SUCCESS);
+        });
+    }
+
+    private void saveCurrent() {
+        String token = token();
+        if (token == null) {
+            return;
+        }
+        String name = account().name();
+        run("Getting your skin...", () -> {
+            SkinService.Fetched f = service.current(token, name);
+            if (f == null) {
+                setStatus("You're wearing a default skin - nothing to save", Theme.WARNING);
+                return;
+            }
+            SkinLibrary.Entry e = library().add(name, f.png(), f.slim(), "current");
+            onRender(() -> {
+                forgetTexture(e.id);
+                select(e);
+                if (library().worn() == null) {
+                    library().markWorn(e);
+                }
+            });
+            setStatus("Saved the skin you wear now", Theme.SUCCESS);
+        });
+    }
+
+    private void toggleModel() {
+        SkinLibrary.Entry e = selected();
+        if (e == null) {
+            return;
+        }
+        library().setSlim(e, !e.slim);
+        refresh();
+        if (e.id.equals(LocalSkin.entryId()) && LocalSkin.isTryOn()) {
+            tryOnEntry(library().byId(e.id), false);
+        }
+    }
+
+    private void tryOn() {
+        SkinLibrary.Entry e = selected();
+        if (e == null) {
+            return;
+        }
+        if (LocalSkin.isTryOn() && e.id.equals(LocalSkin.entryId())) {
+            LocalSkin.clear();
+            setStatus("Took it off - you look like your real skin again", Theme.TEXT_MUTED);
+            return;
+        }
+        tryOnEntry(e, true);
+    }
+
+    private void tryOnEntry(@Nullable SkinLibrary.Entry e, boolean announce) {
+        if (e == null) {
+            return;
+        }
+        try {
+            LocalSkin.show(library().png(e), e.slim, e.id, true);
+            if (announce) {
+                setStatus("Trying on " + e.name + " - only you can see it (press F5 in game)", Theme.SUCCESS);
+            }
+        } catch (Exception ex) {
+            setStatus("Couldn't show that skin", Theme.DANGER);
+        }
+    }
+
+    private void wear() {
+        SkinLibrary.Entry e = selected();
+        String token = token();
+        if (e == null || token == null || System.currentTimeMillis() < cooldownUntil) {
+            return;
+        }
+        byte[] png;
+        try {
+            png = library().png(e);
+        } catch (Exception ex) {
+            setStatus("That skin file is missing", Theme.DANGER);
+            return;
+        }
+        boolean slim = e.slim;
+        run("Wearing " + e.name + "...", () -> {
+            service.upload(token, png, slim);
+            cooldownUntil = System.currentTimeMillis() + WEAR_COOLDOWN_MS;
+            onRender(() -> {
+                library().markWorn(e);
+                try {
+                    LocalSkin.show(png, slim, e.id, false);
+                } catch (Exception ignored) {
+                    // the upload worked; the instant local swap is only a nicety
+                }
+                NightshadeClient.client().accounts().forgetSkin(account());
+            });
+            setStatus("You're now wearing " + e.name + " - everyone sees it on servers you join", Theme.SUCCESS);
+        });
+    }
+
+    private void deleteSelected() {
+        SkinLibrary.Entry e = selected();
+        if (e == null) {
+            return;
+        }
+        if (e.id.equals(LocalSkin.entryId()) && LocalSkin.isTryOn()) {
+            LocalSkin.clear();
+        }
+        forgetTexture(e.id);
+        library().remove(e);
+        selectedId = null;
+        refresh();
+        setStatus("Deleted " + e.name + " from your library", Theme.TEXT_MUTED);
     }
 
     private void reset() {
-        if (busy || !canChange()) {
+        String token = token();
+        if (token == null || System.currentTimeMillis() < cooldownUntil) {
             return;
         }
-        run("Resetting...", () -> service.reset(account().accessToken()), "Skin reset to the default");
-    }
-
-    private interface Call {
-        void call() throws Exception;
-    }
-
-    private void run(String working, Call call, String done) {
-        busy = true;
-        status = working;
-        statusColor = Theme.accentLight();
-        CompletableFuture.runAsync(() -> {
-            try {
-                call.call();
-                status = done;
-                statusColor = Theme.SUCCESS;
+        run("Switching to the default skin...", () -> {
+            service.reset(token);
+            cooldownUntil = System.currentTimeMillis() + WEAR_COOLDOWN_MS;
+            onRender(() -> {
+                LocalSkin.clear();
+                library().markWorn(null);
                 NightshadeClient.client().accounts().forgetSkin(account());
-            } catch (Exception e) {
-                status = Http.describe(e);
-                statusColor = Theme.DANGER;
-            } finally {
-                busy = false;
-            }
-        }, Util.nonCriticalIoPool());
+            });
+            setStatus("Switched to the default skin", Theme.SUCCESS);
+        });
     }
 
     @Override
@@ -159,85 +414,312 @@ public final class SkinScreen extends com.nightshade.gui.menu.NsMenuScreen {
 
     @Override
     public void removed() {
-        if (previewLoaded) {
-            minecraft.getTextureManager().release(PREVIEW_ID);
+        for (String id : List.copyOf(textures.keySet())) {
+            forgetTexture(id);
         }
         super.removed();
     }
 
+    // ------------------------------------------------------------------ drawing
+
+    private void layout() {
+        int w = Math.min(width - 20, 560);
+        int h = Math.min(height - 20, 330);
+        px1 = (width - w) / 2;
+        py1 = (height - h) / 2;
+        px2 = px1 + w;
+        py2 = py1 + h;
+        lx2 = px1 + Math.max(130, Math.min(190, w * 34 / 100));
+        gx1 = lx2 + 10;
+        gy1 = py1 + 74;
+        gy2 = py2 - 50;
+    }
 
     @Override
     public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
-        panelW = Math.min(width - 24, 360);
-        panelH = Math.min(height - 24, 260);
-        panelX = (width - panelW) / 2;
-        panelY = (height - panelH) / 2;
-        // (the background is drawn by Screen.renderWithTooltipAndSubtitles before render(); drawing it here again doubled it)
-        RenderUtil.roundedRect(ctx, panelX, panelY, panelX + panelW, panelY + panelH, 8, Theme.BACKGROUND);
-        RenderUtil.roundedOutline(ctx, panelX, panelY, panelX + panelW, panelY + panelH, 8, Theme.BORDER);
-        Fonts.draw(ctx, "Skin", panelX + 16, panelY + 12, Theme.TEXT, false);
+        layout();
+        RenderUtil.roundedRect(ctx, px1, py1, px2, py2, 8, Theme.BACKGROUND);
+        RenderUtil.roundedOutline(ctx, px1, py1, px2, py2, 8, Theme.BORDER);
+        Fonts.draw(ctx, "Skins", px1 + 14, py1 + 11, Theme.TEXT, false);
         Account account = account();
-        Fonts.draw(ctx, Fonts.trim(account.name() + " (" + account.type().label() + ")", panelW - 32), panelX + 16, panelY + 24, Theme.TEXT_DIM, false);
+        String who = account.name() + (canWear() ? " (Microsoft)" : " (Try on only)");
+        Fonts.draw(ctx, Fonts.trim(who, lx2 - px1 - 20), px1 + 14, py1 + 23, Theme.TEXT_DIM, false);
 
-        int previewX = panelX + 24;
-        int previewY = panelY + 44;
-        if (previewLoaded) {
-            int scale = Math.max(2, Math.min(5, (panelH - 104) / 32));
-            drawFront(ctx, previewX + (5 - scale) * 8, previewY, scale);
-        } else {
-            PlayerFaceRenderer.draw(ctx, NightshadeClient.client().accounts().skin(account), previewX + 12, previewY + 10, 56);
-            Fonts.drawCentered(ctx, "current", previewX + 40, previewY + 72, Theme.TEXT_DIM, false);
-        }
+        boolean free = !busy;
+        int wait = (int) Math.max(0, (cooldownUntil - System.currentTimeMillis() + 999) / 1000);
+        SkinLibrary.Entry sel = selected();
 
-        int bx = panelX + 130;
-        int bw = panelW - 146;
-        boolean allowed = canChange();
-        choose.enabled(allowed && !busy).render(ctx, bx, panelY + 50, bw, 18, mouseX, mouseY);
-        model.enabled(allowed && !busy).render(ctx, bx, panelY + 74, bw, 18, mouseX, mouseY);
-        upload.enabled(allowed && !busy && png != null).render(ctx, bx, panelY + 98, bw, 18, mouseX, mouseY);
-        reset.enabled(allowed && !busy).render(ctx, bx, panelY + 122, bw, 18, mouseX, mouseY);
-        String info = allowed ? (legacyFormat ? "Legacy 64x32 skin: arms/legs mirrored by Minecraft" : "PNG, 64x64 pixels")
-                : "Skins can only be changed for Microsoft (premium) accounts";
-        Fonts.draw(ctx, Fonts.trim(info, panelW - 32), panelX + 16, panelY + panelH - 48, allowed ? Theme.TEXT_DIM : Theme.WARNING, false);
-        Fonts.draw(ctx, Fonts.trim(status, panelW - 110), panelX + 16, panelY + panelH - 22, statusColor, false);
-        back.render(ctx, panelX + panelW - 86, panelY + panelH - 26, 70, 16, mouseX, mouseY);
+        drawPreview(ctx, sel);
+        model.enabled(sel != null).render(ctx, px1 + 10, py2 - 44, lx2 - px1 - 14, 18, mouseX, mouseY);
+
+        // top-right: add / save / copy a player
+        int rx2 = px2 - 12;
+        int bw = (rx2 - gx1 - 6) / 2;
+        addFile.enabled(free).render(ctx, gx1, py1 + 10, bw, 18, mouseX, mouseY);
+        saveCurrent.enabled(free && canWear()).render(ctx, gx1 + bw + 6, py1 + 10, bw, 18, mouseX, mouseY);
+        int fieldX2 = rx2 - 60;
+        RenderUtil.roundedRect(ctx, gx1, py1 + 34, fieldX2, py1 + 52, 4, ColorUtil.withAlpha(Theme.PANEL, 0xE0));
+        RenderUtil.roundedOutline(ctx, gx1, py1 + 34, fieldX2, py1 + 52, 4, nameField.isFocused() ? Theme.accent() : Theme.BORDER);
+        nameField.setX(gx1 + 6);
+        nameField.setY(py1 + 39);
+        nameField.setWidth(fieldX2 - gx1 - 12);
+        nameField.render(ctx, mouseX, mouseY, delta);
+        copy.enabled(free).render(ctx, fieldX2 + 6, py1 + 34, rx2 - fieldX2 - 6, 18, mouseX, mouseY);
+        Fonts.draw(ctx, "Your skins (" + entries.size() + ")", gx1, py1 + 60, Theme.TEXT_MUTED, false);
+
+        drawGrid(ctx, mouseX, mouseY);
+
+        // bottom-right: try on / wear / delete / default
+        int ab = (rx2 - gx1 - 18) / 4;
+        boolean tryingThis = sel != null && LocalSkin.isTryOn() && sel.id.equals(LocalSkin.entryId());
+        tryOn.label(tryingThis ? "Take off" : "Try on").enabled(sel != null).render(ctx, gx1, py2 - 44, ab, 18, mouseX, mouseY);
+        wear.label(wait > 0 ? "Wear (" + wait + "s)" : "Wear").enabled(free && sel != null && canWear() && wait == 0)
+                .render(ctx, gx1 + ab + 6, py2 - 44, ab, 18, mouseX, mouseY);
+        delete.enabled(sel != null && free).render(ctx, gx1 + (ab + 6) * 2, py2 - 44, ab, 18, mouseX, mouseY);
+        reset.enabled(free && canWear() && wait == 0).render(ctx, gx1 + (ab + 6) * 3, py2 - 44, ab, 18, mouseX, mouseY);
+
+        String hint = canWear() ? "Wear: everyone sees it. Try on: only you see it."
+                : "Wearing needs a Microsoft account - Try on still works";
+        Fonts.draw(ctx, Fonts.trim(status.isEmpty() ? hint : status, px2 - px1 - 110), px1 + 14, py2 - 18,
+                status.isEmpty() ? Theme.TEXT_DIM : statusColor, false);
+        back.render(ctx, px2 - 82, py2 - 22, 70, 16, mouseX, mouseY);
         Notifications.renderIfEnabled(ctx);
     }
 
-    /** Draws a flat front view of the loaded skin (base layer, then the outer layer on top). */
-    private void drawFront(GuiGraphics ctx, int x, int y, int s) {
-        int arm = slim ? 3 : 4;
-        part(ctx, 8, 8, 8, 8, x + 4 * s, y, s);                       // head
-        part(ctx, 20, 20, 8, 12, x + 4 * s, y + 8 * s, s);            // body
-        part(ctx, 44, 20, arm, 12, x + (4 - arm) * s, y + 8 * s, s);  // right arm
-        part(ctx, 4, 20, 4, 12, x + 4 * s, y + 20 * s, s);            // right leg
-        if (legacyFormat) {
-            part(ctx, 44, 20, arm, 12, x + 12 * s, y + 8 * s, s);
-            part(ctx, 4, 20, 4, 12, x + 8 * s, y + 20 * s, s);
-        } else {
-            part(ctx, 36, 52, arm, 12, x + 12 * s, y + 8 * s, s);     // left arm
-            part(ctx, 20, 52, 4, 12, x + 8 * s, y + 20 * s, s);       // left leg
-            part(ctx, 40, 8, 8, 8, x + 4 * s, y, s);                  // hat
-            part(ctx, 20, 36, 8, 12, x + 4 * s, y + 8 * s, s);        // jacket
-            part(ctx, 44, 36, arm, 12, x + (4 - arm) * s, y + 8 * s, s);
-            part(ctx, 52, 52, arm, 12, x + 12 * s, y + 8 * s, s);
-            part(ctx, 4, 36, 4, 12, x + 4 * s, y + 20 * s, s);
-            part(ctx, 4, 52, 4, 12, x + 8 * s, y + 20 * s, s);
+    private void drawPreview(GuiGraphics ctx, @Nullable SkinLibrary.Entry sel) {
+        int x1 = px1 + 10;
+        int y1 = py1 + 36;
+        int x2 = lx2 - 4;
+        int y2 = py2 - 50;
+        RenderUtil.roundedRect(ctx, x1, y1, x2, y2, 8, ColorUtil.withAlpha(Theme.PANEL, 0x90));
+        int cx = (x1 + x2) / 2;
+        int floor = y2 - 14;
+        ctx.fill(cx - (x2 - x1) / 4, floor - 3, cx + (x2 - x1) / 4, floor, ColorUtil.withAlpha(Theme.accent(), 0x30));
+        if (!dragging) {
+            yaw += 0.25f;
+        }
+        PlayerSkin base = baseSkin();
+        PlayerSkin skin = base;
+        if (sel != null) {
+            ResourceLocation tex = texture(sel);
+            if (tex != null) {
+                skin = LocalSkin.of(tex, sel.slim, base);
+            }
+        }
+        PlayerRenderState s = new PlayerRenderState();
+        s.entityType = EntityType.PLAYER;
+        s.id = PREVIEW_ENTITY_ID;
+        s.skin = skin;
+        s.ageInTicks = (System.currentTimeMillis() % 3_600_000L) / 50f;
+        s.bodyRot = 180f + yaw;
+        s.scale = 1f;
+        s.ageScale = 1f;
+        s.boundingBoxWidth = 0.6f;
+        s.boundingBoxHeight = 1.8f;
+        s.eyeHeight = 1.62f;
+        s.pose = Pose.STANDING;
+        s.showHat = s.showJacket = s.showLeftPants = s.showRightPants = s.showLeftSleeve = s.showRightSleeve = true;
+        int size = (int) Math.min((x2 - x1) / 2.6f, (floor - y1 - 18) / 2.25f);
+        Quaternionf rot = new Quaternionf().rotateZ((float) Math.PI);
+        Quaternionf cam = new Quaternionf().rotateX((float) Math.toRadians(pitch));
+        rot.mul(cam);
+        ctx.submitEntityRenderState(s, size, new Vector3f(0f, s.boundingBoxHeight / 2f + 0.0625f, 0f), rot, cam, x1 + 2, y1 + 14, x2 - 2, floor + 2);
+        String label = sel == null ? "Your skin now" : sel.name;
+        Fonts.drawCentered(ctx, Fonts.trim(label, x2 - x1 - 10), cx, y1 + 5, Theme.TEXT, false);
+    }
+
+    private PlayerSkin baseSkin() {
+        if (minecraft.player != null) {
+            return LocalSkin.apply(minecraft.player.getSkin());
+        }
+        try {
+            return NightshadeClient.client().accounts().skin(account());
+        } catch (RuntimeException e) {
+            return net.minecraft.client.resources.DefaultPlayerSkin.get(minecraft.getUser().getProfileId());
         }
     }
 
-    private void part(GuiGraphics ctx, int u, int v, int w, int h, int x, int y, int s) {
-        ctx.blit(RenderPipelines.GUI_TEXTURED, PREVIEW_ID, x, y, u, v, w * s, h * s, w, h, 64, legacyFormat ? 32 : 64);
+    private static final int CARD_W = 58;
+    private static final int CARD_H = 66;
+
+    private int cols() {
+        return Math.max(1, (px2 - 12 - gx1 + 6) / (CARD_W + 6));
     }
+
+    private int maxScroll() {
+        int rows = (entries.size() + cols() - 1) / cols();
+        return Math.max(0, rows * (CARD_H + 6) - (gy2 - gy1));
+    }
+
+    private void drawGrid(GuiGraphics ctx, int mx, int my) {
+        scroll = Math.max(0, Math.min(scroll, maxScroll()));
+        int midX = (gx1 + px2 - 12) / 2;
+        if (entries.isEmpty()) {
+            Fonts.drawCentered(ctx, "No saved skins yet", midX, (gy1 + gy2) / 2 - 8, Theme.TEXT_MUTED, false);
+            Fonts.drawCentered(ctx, "Add a PNG, copy a player or save your skin", midX, (gy1 + gy2) / 2 + 4, Theme.TEXT_DIM, false);
+            return;
+        }
+        ctx.enableScissor(gx1 - 2, gy1, px2 - 8, gy2);
+        int cols = cols();
+        String worn = library().worn();
+        String trying = LocalSkin.isTryOn() ? LocalSkin.entryId() : null;
+        for (int i = 0; i < entries.size(); i++) {
+            SkinLibrary.Entry e = entries.get(i);
+            int x = gx1 + (i % cols) * (CARD_W + 6);
+            int y = gy1 + (i / cols) * (CARD_H + 6) - (int) scroll;
+            if (y + CARD_H < gy1 || y > gy2) {
+                continue;
+            }
+            boolean hovered = my >= gy1 && my < gy2 && RenderUtil.isHovered(mx, my, x, y, x + CARD_W, y + CARD_H);
+            boolean isSel = e.id.equals(selectedId);
+            RenderUtil.roundedRect(ctx, x, y, x + CARD_W, y + CARD_H, 6, isSel ? ColorUtil.withAlpha(Theme.SELECTED, 0xF0)
+                    : ColorUtil.withAlpha(Theme.PANEL, hovered ? 0xF0 : 0xB0));
+            RenderUtil.roundedOutline(ctx, x, y, x + CARD_W, y + CARD_H, 6, isSel ? Theme.accent() : hovered ? 0x50FFFFFF : Theme.BORDER);
+            ResourceLocation tex = texture(e);
+            int face = 28;
+            int fx = x + (CARD_W - face) / 2;
+            int fy = y + 9;
+            if (tex != null) {
+                ctx.blit(RenderPipelines.GUI_TEXTURED, tex, fx, fy, 8, 8, face, face, 8, 8, 64, 64);
+                ctx.blit(RenderPipelines.GUI_TEXTURED, tex, fx - 2, fy - 2, 40, 8, face + 4, face + 4, 8, 8, 64, 64);
+            }
+            Fonts.drawCentered(ctx, Fonts.trim(e.name, CARD_W - 6), x + CARD_W / 2, y + CARD_H - 22, Theme.TEXT, false);
+            String tag = e.id.equals(trying) ? "Trying on" : e.id.equals(worn) ? "Wearing" : e.slim ? "Slim" : "Classic";
+            int tagColor = e.id.equals(trying) ? Theme.accentLight() : e.id.equals(worn) ? Theme.SUCCESS : Theme.TEXT_DIM;
+            Fonts.drawCentered(ctx, tag, x + CARD_W / 2, y + CARD_H - 11, tagColor, false);
+        }
+        ctx.disableScissor();
+    }
+
+    // ------------------------------------------------------------------ input
 
     @Override
     protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
-        return choose.click(mouseX, mouseY, button) || model.click(mouseX, mouseY, button) || upload.click(mouseX, mouseY, button)
-                || reset.click(mouseX, mouseY, button) || back.click(mouseX, mouseY, button);
+        if (addFile.click(mouseX, mouseY, button) || saveCurrent.click(mouseX, mouseY, button) || copy.click(mouseX, mouseY, button)
+                || model.click(mouseX, mouseY, button) || tryOn.click(mouseX, mouseY, button) || wear.click(mouseX, mouseY, button)
+                || delete.click(mouseX, mouseY, button) || reset.click(mouseX, mouseY, button) || back.click(mouseX, mouseY, button)) {
+            return true;
+        }
+        if (RenderUtil.isHovered(mouseX, mouseY, gx1, py1 + 34, px2 - 72, py1 + 52)) {
+            setFocused(nameField);
+            nameField.setFocused(true);
+            return true;
+        }
+        nameField.setFocused(false);
+        if (RenderUtil.isHovered(mouseX, mouseY, px1 + 10, py1 + 36, lx2 - 4, py2 - 50)) {
+            dragging = true;
+            return true;
+        }
+        if (button == 0 && mouseY >= gy1 && mouseY < gy2) {
+            int cols = cols();
+            for (int i = 0; i < entries.size(); i++) {
+                int x = gx1 + (i % cols) * (CARD_W + 6);
+                int y = gy1 + (i / cols) * (CARD_H + 6) - (int) scroll;
+                if (RenderUtil.isHovered(mouseX, mouseY, x, y, x + CARD_W, y + CARD_H)) {
+                    select(entries.get(i));
+                    setStatus("", Theme.TEXT_DIM);
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
-    /** Test hook. */
+    @Override
+    protected boolean onMouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (dragging) {
+            yaw += (float) dx * 1.6f;
+            pitch = Math.max(-30f, Math.min(30f, pitch + (float) dy * 0.6f));
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    protected boolean onMouseReleased(double mx, double my, int button) {
+        dragging = false;
+        return false;
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        scroll -= verticalAmount * 20;
+        return true;
+    }
+
+    @Override
+    protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (nameField.isFocused() && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
+            copyPlayer();
+            return true;
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ test hooks
+
     public String statusForTest() {
         return status;
+    }
+
+    public boolean busyForTest() {
+        return busy;
+    }
+
+    public int countForTest() {
+        return library().entries().size();
+    }
+
+    @Nullable
+    public String selectedNameForTest() {
+        SkinLibrary.Entry e = selected();
+        return e == null ? null : e.name;
+    }
+
+    public boolean selectedSlimForTest() {
+        SkinLibrary.Entry e = selected();
+        return e != null && e.slim;
+    }
+
+    public void copyForTest(String name) {
+        nameField.setValue(name);
+        copyPlayer();
+    }
+
+    public void saveCurrentForTest() {
+        saveCurrent();
+    }
+
+    public void tryOnForTest() {
+        tryOn();
+    }
+
+    public void wearForTest() {
+        wear();
+    }
+
+    public void resetSkinForTest() {
+        reset();
+    }
+
+    public void deleteForTest() {
+        deleteSelected();
+    }
+
+    public void toggleModelForTest() {
+        toggleModel();
+    }
+
+    public void clearCooldownForTest() {
+        cooldownUntil = 0;
+    }
+
+    public long cooldownLeftForTest() {
+        return Math.max(0, cooldownUntil - System.currentTimeMillis());
+    }
+
+    public void selectForTest(int index) {
+        refresh();
+        select(entries.get(index));
     }
 }

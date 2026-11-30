@@ -355,7 +355,7 @@ public final class WardrobeScreen extends NsMenuScreen {
 
     private PlayerSkin skin() {
         if (minecraft.player != null) {
-            return minecraft.player.getSkin();
+            return com.nightshade.account.LocalSkin.apply(minecraft.player.getSkin());
         }
         try {
             return NightshadeClient.client().accounts().skin(NightshadeClient.client().accounts().active());

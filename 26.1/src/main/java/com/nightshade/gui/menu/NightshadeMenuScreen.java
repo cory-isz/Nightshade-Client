@@ -296,6 +296,7 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
                 new Tab("mods", "Mods", () -> minecraft.setScreen(new ModManagerScreen(this))),
                 new Tab("client", "Client", () -> minecraft.setScreen(new ClickGuiScreen(this))),
                 new Tab("cosmetics", "Wardrobe", () -> minecraft.setScreen(new WardrobeScreen(this))),
+                new Tab("skins", "Skins", () -> minecraft.setScreen(new SkinScreen(this))),
                 new Tab("shots", "Screenshots", () -> minecraft.setScreen(new ScreenshotsScreen(this))),
                 new Tab("options", "Options", () -> minecraft.setScreen(new NightshadeOptionsScreen(this))));
         int gap = narrow ? 10 : 16;
