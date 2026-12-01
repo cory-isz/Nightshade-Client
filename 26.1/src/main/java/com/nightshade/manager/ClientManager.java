@@ -96,6 +96,7 @@ public final class ClientManager {
             ticks++;
             config.tick();
             com.nightshade.cosmetic.Wardrobe.tick(client);
+            com.nightshade.gui.menu.ServerWatch.tick(client);
         });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("nightshade", "hud"), (context, tickCounter) -> {
             frameTimes.onFrame();

@@ -238,6 +238,7 @@ public final class ServersScreen extends NsMenuScreen {
             data.ping = -1L;
             data.playerList = List.of();
         }
+        ServerWatch.track(data); // player-count history + "back online" alerts
         PING_POOL.submit(() -> {
             try {
                 pinger.pingServer(data, () -> minecraft.execute(() -> { }), () -> {
@@ -479,6 +480,12 @@ public final class ServersScreen extends NsMenuScreen {
             menu.add(new MenuItem("Add to my servers", Theme.TEXT, () -> addFeatured(s)));
             menu.add(new MenuItem("Copy address", Theme.TEXT, () -> copy(s)));
         }
+        boolean watching = ServerWatch.watched(s.ip);
+        menu.add(menu.size() - (isMine(s) ? 1 : 0), new MenuItem(watching ? "Stop watching" : "Watch: tell me when it's online", Theme.TEXT, () -> {
+            ServerWatch.setWatched(s.ip, s.name, !watching);
+            NightshadeClient.client().notifications().info("Server Watch", watching ? "Stopped watching " + s.name
+                    : "Watching " + s.name + " - you'll get a message when it comes back online");
+        }));
         menuW = 0;
         for (MenuItem item : menu) {
             menuW = Math.max(menuW, Fonts.width(item.label()) + 20);
@@ -579,6 +586,7 @@ public final class ServersScreen extends NsMenuScreen {
         int lift = Math.round((1f - a) * 10f);
         ctx.pose().pushMatrix();
         ctx.pose().translate(0, lift);
+        graphFor = null;
         String tooltip = renderList(ctx, mx, my - lift, accent);
         ctx.pose().popMatrix();
 
@@ -605,8 +613,99 @@ public final class ServersScreen extends NsMenuScreen {
             renderMenu(ctx, mouseX, mouseY, accent);
         }
         Notifications.renderIfEnabled(ctx);
-        if (tooltip != null && !menuOpen) {
+        if (graphForTest && graphFor == null && !mine().isEmpty()) {
+            graphFor = mine().get(0);
+        }
+        if (graphFor != null && !menuOpen) {
+            renderGraph(ctx, graphFor, mouseX, mouseY, accent);
+        } else if (tooltip != null && !menuOpen) {
             GuiDraw.tooltip(ctx, tooltip, mouseX, mouseY, width, height);
+        }
+    }
+
+    @Nullable
+    private ServerData graphFor;
+    private boolean graphForTest;
+
+    /** Test hook: show the player-count graph of the first saved server. */
+    public void showGraphForTest() {
+        graphForTest = true;
+    }
+
+    /** Test hook: the first saved server's address. */
+    @Nullable
+    public String firstServerIpForTest() {
+        return mine().isEmpty() ? null : mine().get(0).ip;
+    }
+
+    /** Player-count graph for the last 24 hours (and who is online), shown when you hover a server's player count. */
+    private void renderGraph(GuiGraphics ctx, ServerData s, int mouseX, int mouseY, int accent) {
+        List<ServerWatch.Sample> h = ServerWatch.history(s.ip);
+        int w = 210;
+        int gh = 54;
+        String names = null;
+        if (s.playerList != null && !s.playerList.isEmpty()) {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < Math.min(8, s.playerList.size()); i++) {
+                b.append(i == 0 ? "" : ", ").append(s.playerList.get(i).getString());
+            }
+            names = b.toString();
+        }
+        int ph = 16 + gh + 26 + (names != null ? 12 : 0);
+        int x1 = Math.max(4, Math.min(mouseX - w - 8, width - w - 4));
+        int y1 = Math.max(4, Math.min(mouseY + 10, height - ph - 4));
+        RenderUtil.roundedRect(ctx, x1, y1, x1 + w, y1 + ph, 6, Theme.tint(0xF0140C26));
+        RenderUtil.roundedOutline(ctx, x1, y1, x1 + w, y1 + ph, 6, ColorUtil.withAlpha(accent, 0x90));
+        Fonts.draw(ctx, "Players - last 24 hours", x1 + 8, y1 + 6, Theme.TEXT, false);
+        int gx1 = x1 + 8;
+        int gx2 = x1 + w - 8;
+        int gy1 = y1 + 18;
+        int gy2 = gy1 + gh;
+        ctx.fill(gx1, gy2, gx2, gy2 + 1, 0x30FFFFFF);
+        long now = System.currentTimeMillis();
+        int max = 1;
+        for (ServerWatch.Sample sm : h) {
+            max = Math.max(max, sm.players());
+        }
+        if (h.size() < 2) {
+            Fonts.drawCentered(ctx, ServerWatch.watched(s.ip) ? "Collecting data - check back soon" : "Right-click > Watch to keep a full graph",
+                    (gx1 + gx2) / 2, gy1 + gh / 2 - 4, Theme.TEXT_DIM, false);
+        } else {
+            int prevX = -1;
+            int prevY = 0;
+            for (ServerWatch.Sample sm : h) {
+                int x = gx1 + (int) ((gx2 - gx1) * (1.0 - (now - sm.time()) / (double) ServerWatch.KEEP_MS));
+                if (x < gx1) {
+                    continue;
+                }
+                if (sm.players() < 0) {
+                    ctx.fill(x, gy2 - 3, x + 2, gy2, 0xFFFF6B81); // offline
+                    prevX = -1;
+                    continue;
+                }
+                int y = gy2 - Math.round((gh - 2) * sm.players() / (float) max);
+                ctx.fill(x, y, x + 2, gy2, ColorUtil.withAlpha(accent, 0x45)); // area under the line
+                if (prevX >= 0) { // the line itself, as small steps
+                    int lo = Math.min(prevY, y);
+                    int hi = Math.max(prevY, y);
+                    ctx.fill(prevX, prevY, x + 1, prevY + 1, MenuBackground.accentLight());
+                    ctx.fill(x, lo, x + 1, hi + 1, MenuBackground.accentLight());
+                }
+                prevX = x;
+                prevY = y;
+            }
+        }
+        ServerWatch.Sample peak = ServerWatch.peak(h);
+        int ty = gy2 + 5;
+        String nowText = online(s) ? String.format(Locale.ROOT, "Now %,d", s.players.online()) : "Now offline";
+        Fonts.draw(ctx, nowText, gx1, ty, Theme.TEXT, false);
+        if (peak != null) {
+            String when = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.LocalTime.ofInstant(java.time.Instant.ofEpochMilli(peak.time()), java.time.ZoneId.systemDefault()));
+            String p = String.format(Locale.ROOT, "Peak %,d at %s", peak.players(), when);
+            Fonts.draw(ctx, p, gx2 - Fonts.width(p), ty, Theme.TEXT_DIM, false);
+        }
+        if (names != null) {
+            Fonts.draw(ctx, Fonts.trim(names, w - 16), gx1, ty + 12, Theme.TEXT_DIM, false);
         }
     }
 
@@ -783,12 +882,8 @@ public final class ServersScreen extends NsMenuScreen {
             int fillW = Math.max(2, Math.round(barW * Math.min(1f, on / (float) mx)));
             RenderUtil.roundedRect(ctx, rx - barW, y + 35, rx - barW + fillW, y + 38, 1, accent);
             statsLeft = Math.min(statsLeft, rx - barW);
-            if (hovered && !s.playerList.isEmpty() && RenderUtil.isHovered(mouseX, mouseY, rx - barW, y + 20, rx, y + 40)) {
-                StringBuilder names = new StringBuilder();
-                for (int i = 0; i < Math.min(10, s.playerList.size()); i++) {
-                    names.append(i == 0 ? "" : ", ").append(s.playerList.get(i).getString());
-                }
-                tooltip = names.toString();
+            if (hovered && RenderUtil.isHovered(mouseX, mouseY, rx - barW, y + 20, rx, y + 40)) {
+                graphFor = s; // drawn on top after the list: player-count graph (+ who is online)
             }
         }
 
@@ -811,6 +906,14 @@ public final class ServersScreen extends NsMenuScreen {
         String name = Fonts.trim(s.name, textMax);
         Fonts.draw(ctx, name, tx, y + 8, 0xFFFFFFFF, false);
         int tagX = tx + Fonts.width(name) + 6;
+        if (ServerWatch.watched(s.ip) && tagX + Fonts.width("Watching") + 8 < statsLeft - 6) {
+            RenderUtil.roundedRect(ctx, tagX, y + 7, tagX + Fonts.width("Watching") + 8, y + 18, 3, ColorUtil.withAlpha(accent, 0x50));
+            Fonts.draw(ctx, "Watching", tagX + 4, y + 9, MenuBackground.accentLight(), false);
+            tagX += Fonts.width("Watching") + 12;
+            if (hovered && RenderUtil.isHovered(mouseX, mouseY, tagX - Fonts.width("Watching") - 12, y + 6, tagX, y + 18)) {
+                tooltip = "You'll get a message when this server comes back online";
+            }
+        }
         if (s.state() == ServerData.State.INCOMPATIBLE && s.version != null) {
             String v = s.version.getString();
             if (tagX + Fonts.width(v) + 8 < statsLeft - 6) {

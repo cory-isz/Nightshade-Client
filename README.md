@@ -40,7 +40,7 @@ Each Minecraft version has its own Gradle project:
 
 [`cosmetics-server/`](cosmetics-server) is the online service that shares Wardrobe cosmetics between players.
 
-This repository holds the source of the latest release (1.36.0). Releases are published on [Modrinth](https://modrinth.com/mod/nightshadeclient).
+This repository holds the source of the latest release (1.37.0). Releases are published on [Modrinth](https://modrinth.com/mod/nightshadeclient).
 
 ## Building
 
@@ -56,7 +56,7 @@ cd 26.3
 ./gradlew jar
 ```
 
-The jar is written to `build/libs/`, for example `Nightshade-Client1.36.0-1.21.11.jar`. On Windows use `gradlew.bat` instead of `./gradlew`.
+The jar is written to `build/libs/`, for example `Nightshade-Client1.37.0-1.21.11.jar`. On Windows use `gradlew.bat` instead of `./gradlew`.
 
 ## Installing
 
