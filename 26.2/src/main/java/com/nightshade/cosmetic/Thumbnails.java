@@ -29,6 +29,11 @@ public final class Thumbnails {
 
       if (CACHE.containsKey(item.id)) {
          return CACHE.get(item.id);
+      } else if (MeshModel.of(item.id) != null && Thumbnails.class.getResource("/assets/nightshade/textures/cosmetic/model/" + item.id + "_icon.png") != null) {
+         // modelled cosmetics ship a pre-rendered 128x96 icon
+         Identifier icon = Identifier.fromNamespaceAndPath("nightshade", "textures/cosmetic/model/" + item.id + "_icon.png");
+         CACHE.put(item.id, icon);
+         return icon;
       } else {
          List<int[]> vox = Models.voxels(item);
          Identifier id = null;

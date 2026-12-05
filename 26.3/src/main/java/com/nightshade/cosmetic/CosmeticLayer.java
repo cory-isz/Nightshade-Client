@@ -76,11 +76,18 @@ public final class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerMo
          String wing = shown(remote, Catalog.Category.WINGS, preview);
          if (wing != null && Catalog.byId(wing) != null) {
             float open = remote != null ? (state.isFallFlying ? 1.0F : 0.0F) : openness(state, preview);
+            if (MeshModel.of(wing) != null) {
+               pose.pushPose();
+               ((PlayerModel)this.getParentModel()).body.translateAndRotate(pose);
+               mesh(pose, out, light, overlay, wing, Catalog.Category.WINGS, t, "idle", "fly", open);
+               pose.popPose();
+            } else {
             WingModel w = Models.wing(wing);
             float clear = WingPose.clearance(w);
             this.wings(pose, out, light, overlay, state, w, t, open, 0.0F, 1.0F, clear);
             if (w.lower != null) {
                this.wings(pose, out, light, overlay, state, w.lower, t + 6.0F, open, 5.5F, 0.78F, clear);
+            }
             }
          }
 
@@ -104,6 +111,24 @@ public final class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerMo
             this.companion(pose, out, light, overlay, pet, t, preview || remote != null);
          }
       }
+   }
+
+   /** Draws the modelled version of a cosmetic (see MeshModel); false when it has none. */
+   private static boolean mesh(PoseStack pose, SubmitNodeCollector out, int light, int overlay, String id, Catalog.Category cat, float t, String a, String b, float blend) {
+      MeshModel m = MeshModel.of(id);
+      if (m == null) {
+         return false;
+      }
+
+      Identifier tex = Identifier.fromNamespaceAndPath("nightshade", "textures/cosmetic/model/" + id + ".png");
+      float sec = t / 20.0F;
+      SUBMITTED[cat.ordinal()]++;
+      out.submitCustomGeometry(pose, type(tex), (p, vc) -> m.render(p, vc, light, overlay, false, sec, a, b, blend));
+      if (m.hasGlow) {
+         out.submitCustomGeometry(pose, glowType(tex), (p, vc) -> m.render(p, vc, 15728880, overlay, true, sec, a, b, blend));
+      }
+
+      return true;
    }
 
    private static void draw(PoseStack pose, SubmitNodeCollector out, VoxelModel m, int light, int overlay, float unit, Catalog.Category cat) {
@@ -239,6 +264,10 @@ public final class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerMo
    private void hat(PoseStack pose, SubmitNodeCollector out, int light, int overlay, AvatarRenderState s, String id, float t) {
       pose.pushPose();
       ((PlayerModel)this.getParentModel()).head.translateAndRotate(pose);
+      if (mesh(pose, out, light, overlay, id, Catalog.Category.HATS, t, "idle", null, 0.0F)) {
+         pose.popPose();
+         return;
+      }
 
       for (Hats.Part part : Models.hat(id).parts) {
          pose.pushPose();
@@ -289,6 +318,10 @@ public final class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerMo
       pose.translate(-0.78F, -0.5F + bob + 0.2F * sleep - hop, 0.12F + recoil);
       pose.rotate(Axis.YP.rotationDegrees((float)Math.sin(t * 0.03F) * 18.0F * (1.0F - sleep) + spin));
       pose.rotate(Axis.ZP.rotationDegrees((float)Math.sin(t * 0.05F) * 4.0F + 22.0F * sleep));
+      if (mesh(pose, out, light, overlay, id, Catalog.Category.COMPANIONS, t, "idle", "sleep", sleep)) {
+         pose.popPose();
+         return;
+      }
 
       for (Companions.Part part : c.parts) {
          pose.pushPose();
