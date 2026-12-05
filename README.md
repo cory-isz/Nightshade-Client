@@ -40,7 +40,15 @@ Each Minecraft version has its own Gradle project:
 
 [`cosmetics-server/`](cosmetics-server) is the online service that shares Wardrobe cosmetics between players.
 
-This repository holds the source of the latest release (1.37.0). Releases are published on [Modrinth](https://modrinth.com/mod/nightshadeclient).
+The version folders hold the source of **1.37.0**. Later versions are here as finished builds only:
+
+| Folder | What it is |
+|---|---|
+| [`releases/`](releases) | Builds of 1.39.0 to 1.44.0: one zip per version with a jar for each Minecraft version, plus its changelog |
+| [`tools/release/`](tools/release) | Scripts that publish a version to Modrinth, CurseForge and Discord, and the CurseForge description |
+| [`MUSE-AI.md`](MUSE-AI.md) | Hand-over notes: what's released where and how to release the next version |
+
+Releases are published on [Modrinth](https://modrinth.com/mod/nightshadeclient) and CurseForge.
 
 ## Building
 
