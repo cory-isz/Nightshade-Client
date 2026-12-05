@@ -4,6 +4,7 @@ import com.nightshade.NightshadeClient;
 import com.nightshade.gui.widget.NsButton;
 import com.nightshade.mods.ModrinthClient;
 import com.nightshade.mods.PerformancePack;
+import com.nightshade.mods.SmartPreset;
 import com.nightshade.module.interfaces.Notifications;
 import com.nightshade.net.Http;
 import com.nightshade.render.ColorUtil;
@@ -38,6 +39,10 @@ public final class PerformancePackScreen extends NsMenuScreen {
    private final NsButton test = new NsButton("Test FPS", NsButton.Style.SECONDARY, this::startTest);
    private final NsButton copy = new NsButton("Copy", NsButton.Style.GHOST, this::copyReport);
    private final NsButton saveReport = new NsButton("Save", NsButton.Style.GHOST, this::saveReport);
+   private final NsButton applyPreset = new NsButton("Apply", NsButton.Style.PRIMARY, this::applyPreset);
+   private final NsButton undoPreset = new NsButton("Undo", NsButton.Style.GHOST, this::undoPreset);
+   private final NsButton targetButton = new NsButton("60 fps", NsButton.Style.GHOST, this::nextTarget);
+   private int targetIndex;
    private final NsButton restart = new NsButton("Restart now", NsButton.Style.PRIMARY, this::restart);
    private final NsButton remove = new NsButton("Remove pack", NsButton.Style.DANGER, this::removeAll);
    private final NsButton back = new NsButton("Back", NsButton.Style.SECONDARY, this::onClose);
@@ -177,6 +182,31 @@ public final class PerformancePackScreen extends NsMenuScreen {
       }
    }
 
+   private int target() {
+      return SmartPreset.TARGETS[this.targetIndex];
+   }
+
+   private void nextTarget() {
+      this.targetIndex = (this.targetIndex + 1) % SmartPreset.TARGETS.length;
+   }
+
+   private void applyPreset() {
+      SmartPreset.Tier t = SmartPreset.suggestion(this.target());
+      if (t != null) {
+         if (SmartPreset.apply(t)) {
+            NightshadeClient.client().notifications().success("Smart preset", t.label + " applied - run Test FPS again to check it");
+         } else {
+            NightshadeClient.client().notifications().error("Smart preset", "Couldn't save your settings, nothing changed");
+         }
+      }
+   }
+
+   private void undoPreset() {
+      if (SmartPreset.undo()) {
+         NightshadeClient.client().notifications().success("Smart preset", "Your video settings are back");
+      }
+   }
+
    private void copyReport() {
       PerformancePack.Bench b = PerformancePack.latest();
       if (b != null) {
@@ -280,7 +310,23 @@ public final class PerformancePackScreen extends NsMenuScreen {
          Fonts.draw(ctx, Fonts.trim(earlier.append(" fps").toString(), this.px2 - this.px1 - 260), this.px1 + 120, cy + 6, Theme.TEXT_DIM, false);
       }
 
+      int sy = cy + 46;
       int by = this.py2 - 44;
+      if (sy + 18 <= by - 4) {
+         SmartPreset.Tier now = SmartPreset.current(this.minecraft.options);
+         SmartPreset.Tier sug = SmartPreset.suggestion(this.target());
+         PerformancePack.Bench latest = PerformancePack.latest();
+         String line = sug != null && latest != null
+            ? "Suggested: " + sug.label + " - " + SmartPreset.reason(now, sug, latest.low(), this.target())
+            : "Smart preset: run Test FPS and we'll suggest settings for your PC";
+         Fonts.draw(
+            ctx, Fonts.trim(line, this.px2 - this.px1 - 210), this.px1 + 18, sy + 5, sug != null && sug != now ? Theme.accentLight() : Theme.TEXT_MUTED, false
+         );
+         this.targetButton.label(this.target() + " fps").render(ctx, this.px2 - 186, sy, 56, 16, mouseX, mouseY);
+         this.applyPreset.enabled(sug != null && sug != now).render(ctx, this.px2 - 126, sy, 52, 16, mouseX, mouseY);
+         this.undoPreset.enabled(SmartPreset.canUndo()).render(ctx, this.px2 - 70, sy, 52, 16, mouseX, mouseY);
+      }
+
       int bw = (this.px2 - this.px1 - 20 - 12) / 3;
       long ready = this.count(PerformancePack.State.READY) + this.count(PerformancePack.State.FAILED);
       this.boost
@@ -314,6 +360,9 @@ public final class PerformancePackScreen extends NsMenuScreen {
          || this.test.click(mouseX, mouseY, button)
          || this.copy.click(mouseX, mouseY, button)
          || this.saveReport.click(mouseX, mouseY, button)
+         || this.targetButton.click(mouseX, mouseY, button)
+         || this.applyPreset.click(mouseX, mouseY, button)
+         || this.undoPreset.click(mouseX, mouseY, button)
          || this.restart.click(mouseX, mouseY, button)
          || this.remove.click(mouseX, mouseY, button)
          || this.back.click(mouseX, mouseY, button);
