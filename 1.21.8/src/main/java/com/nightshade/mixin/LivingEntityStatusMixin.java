@@ -16,7 +16,7 @@ public abstract class LivingEntityStatusMixin {
       at = {@At("HEAD")}
    )
    private void nightshade$onStatus(byte status, CallbackInfo ci) {
-      if (status == 35 && (Object)(Object)(Object)this instanceof Player player && player.level().isClientSide() && NightshadeClient.client().isInitialized()) {
+      if (status == 35 && (Object)(Object)(Object)(Object)this instanceof Player player && player.level().isClientSide() && NightshadeClient.client().isInitialized()) {
          NightshadeClient.client().events().post(new TotemPopEvent(player));
       }
    }

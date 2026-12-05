@@ -12,6 +12,7 @@ import com.nightshade.render.RenderUtil;
 import com.nightshade.render.Theme;
 import com.nightshade.util.GameRestart;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,6 +36,8 @@ public final class PerformancePackScreen extends NsMenuScreen {
    private volatile int statusColor = Theme.TEXT_DIM;
    private final NsButton boost = new NsButton("Boost FPS", NsButton.Style.PRIMARY, this::installAll);
    private final NsButton test = new NsButton("Test FPS", NsButton.Style.SECONDARY, this::startTest);
+   private final NsButton copy = new NsButton("Copy", NsButton.Style.GHOST, this::copyReport);
+   private final NsButton saveReport = new NsButton("Save", NsButton.Style.GHOST, this::saveReport);
    private final NsButton restart = new NsButton("Restart now", NsButton.Style.PRIMARY, this::restart);
    private final NsButton remove = new NsButton("Remove pack", NsButton.Style.DANGER, this::removeAll);
    private final NsButton back = new NsButton("Back", NsButton.Style.SECONDARY, this::onClose);
@@ -174,6 +177,26 @@ public final class PerformancePackScreen extends NsMenuScreen {
       }
    }
 
+   private void copyReport() {
+      PerformancePack.Bench b = PerformancePack.latest();
+      if (b != null) {
+         this.minecraft.keyboardHandler.setClipboard(PerformancePack.report(b));
+         NightshadeClient.client().notifications().success("FPS test", "Result copied - paste it anywhere");
+      }
+   }
+
+   private void saveReport() {
+      PerformancePack.Bench b = PerformancePack.latest();
+      if (b != null) {
+         Path f = PerformancePack.saveReport(b);
+         if (f != null) {
+            NightshadeClient.client().notifications().success("FPS test", "Saved to config/nightshade/benchmarks/" + f.getFileName());
+         } else {
+            NightshadeClient.client().notifications().error("FPS test", "Couldn't save the result");
+         }
+      }
+   }
+
    public void onClose() {
       this.minecraft.setScreen(this.parent);
    }
@@ -242,7 +265,21 @@ public final class PerformancePackScreen extends NsMenuScreen {
       this.test
          .label(PerformancePack.testing() ? "Testing " + PerformancePack.secondsLeft() + "s" : (inWorld ? "Test FPS" : "Join a world"))
          .enabled(inWorld && !PerformancePack.testing())
-         .render(ctx, this.px2 - 104, cy + 11, 86, 18, mouseX, mouseY);
+         .render(ctx, this.px2 - 104, cy + 3, 86, 16, mouseX, mouseY);
+      boolean hasResult = PerformancePack.latest() != null;
+      this.copy.enabled(hasResult).render(ctx, this.px2 - 104, cy + 21, 41, 16, mouseX, mouseY);
+      this.saveReport.enabled(hasResult).render(ctx, this.px2 - 59, cy + 21, 41, 16, mouseX, mouseY);
+      List<PerformancePack.Bench> hist = PerformancePack.history();
+      if (hist.size() > 1) {
+         StringBuilder earlier = new StringBuilder("Earlier: ");
+
+         for (int i = 1; i < Math.min(5, hist.size()); i++) {
+            earlier.append(i > 1 ? ", " : "").append(Math.round(hist.get(i).fps()));
+         }
+
+         Fonts.draw(ctx, Fonts.trim(earlier.append(" fps").toString(), this.px2 - this.px1 - 260), this.px1 + 120, cy + 6, Theme.TEXT_DIM, false);
+      }
+
       int by = this.py2 - 44;
       int bw = (this.px2 - this.px1 - 20 - 12) / 3;
       long ready = this.count(PerformancePack.State.READY) + this.count(PerformancePack.State.FAILED);
@@ -275,9 +312,15 @@ public final class PerformancePackScreen extends NsMenuScreen {
    protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
       return this.boost.click(mouseX, mouseY, button)
          || this.test.click(mouseX, mouseY, button)
+         || this.copy.click(mouseX, mouseY, button)
+         || this.saveReport.click(mouseX, mouseY, button)
          || this.restart.click(mouseX, mouseY, button)
          || this.remove.click(mouseX, mouseY, button)
          || this.back.click(mouseX, mouseY, button);
+   }
+
+   public void copyReportForTest() {
+      this.copyReport();
    }
 
    public boolean busyForTest() {
