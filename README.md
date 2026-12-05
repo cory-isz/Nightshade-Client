@@ -40,11 +40,13 @@ Each Minecraft version has its own Gradle project:
 
 [`cosmetics-server/`](cosmetics-server) is the online service that shares Wardrobe cosmetics between players.
 
-The version folders hold the source of **1.37.0**. Later versions are here as finished builds only:
+The version folders hold the source of **1.44.0**, the latest version. Git history has every version back to 1.20.1 (1.38.0 is missing).
+
+Other folders:
 
 | Folder | What it is |
 |---|---|
-| [`releases/`](releases) | Builds of 1.39.0 to 1.44.0: one zip per version with a jar for each Minecraft version, plus its changelog |
+| [`releases/`](releases) | Release builds of 1.39.0 to 1.44.0: one zip per version with a jar for each Minecraft version, plus its changelog |
 | [`tools/release/`](tools/release) | Scripts that publish a version to Modrinth, CurseForge and Discord, and the CurseForge description |
 | [`MUSE-AI.md`](MUSE-AI.md) | Hand-over notes: what's released where and how to release the next version |
 
@@ -64,7 +66,7 @@ cd 26.3
 ./gradlew jar
 ```
 
-The jar is written to `build/libs/`, for example `Nightshade-Client1.37.0-1.21.11.jar`. On Windows use `gradlew.bat` instead of `./gradlew`.
+The jar is written to `build/libs/`, for example `Nightshade-Client1.44.0-1.21.11.jar`. On Windows use `gradlew.bat` instead of `./gradlew`.
 
 ## Installing
 
