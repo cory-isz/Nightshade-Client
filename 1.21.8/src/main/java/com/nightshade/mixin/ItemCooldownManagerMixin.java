@@ -17,7 +17,7 @@ public abstract class ItemCooldownManagerMixin {
    )
    private void nightshade$onSet(ResourceLocation group, int duration, CallbackInfo ci) {
       Minecraft mc = Minecraft.getInstance();
-      if (mc.player != null && mc.player.getCooldowns() == (Object)(Object)(Object)(Object)(Object)this) {
+      if (mc.player != null && mc.player.getCooldowns() == (Object)(Object)(Object)(Object)(Object)(Object)this) {
          CooldownHud.record(group, duration);
       }
    }

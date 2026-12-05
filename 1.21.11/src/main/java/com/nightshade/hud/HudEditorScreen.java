@@ -44,6 +44,7 @@ public final class HudEditorScreen extends NsScreen {
    private String layoutHint = "";
    private final List<HudEditorScreen.LayoutPill> layoutPills = new ArrayList<>();
    private int doneX;
+   private int themeX;
    private int buttonsY;
    private final List<Integer> guideX = new ArrayList<>();
    private final List<Integer> guideY = new ArrayList<>();
@@ -175,7 +176,8 @@ public final class HudEditorScreen extends NsScreen {
       this.layoutsW = GuiDraw.pillWidth(layoutsLabel);
       this.snapW = GuiDraw.pillWidth(snapLabel);
       int doneW = GuiDraw.pillWidth("Done");
-      int buttonsW = resetW + this.layoutsW + this.snapW + doneW + 18;
+      int themeW = GuiDraw.pillWidth("Theme");
+      int buttonsW = resetW + this.layoutsW + this.snapW + themeW + doneW + 24;
       this.toolbarW = Math.max(buttonsW, Math.min(Fonts.width(help), this.width - 20)) + 16;
       this.chips.clear();
       int chipsTop = 40;
@@ -271,7 +273,8 @@ public final class HudEditorScreen extends NsScreen {
          this.resetX = (this.width - buttonsW) / 2;
          this.layoutsX = this.resetX + resetW + 6;
          this.snapX = this.layoutsX + this.layoutsW + 6;
-         this.doneX = this.snapX + this.snapW + 6;
+         this.themeX = this.snapX + this.snapW + 6;
+         this.doneX = this.themeX + themeW + 6;
          GuiDraw.pill(
             ctx,
             this.resetX,
@@ -328,6 +331,16 @@ public final class HudEditorScreen extends NsScreen {
             snapLabel,
             16,
             RenderUtil.isHovered(mouseX, mouseY, this.snapX, this.buttonsY, this.snapX + this.snapW, this.buttonsY + 16),
+            ColorUtil.fade(-1906960, alpha),
+            ColorUtil.fade(Theme.PANEL, alpha)
+         );
+         GuiDraw.pill(
+            ctx,
+            this.themeX,
+            this.buttonsY,
+            "Theme",
+            16,
+            RenderUtil.isHovered(mouseX, mouseY, this.themeX, this.buttonsY, this.themeX + themeW, this.buttonsY + 16),
             ColorUtil.fade(-1906960, alpha),
             ColorUtil.fade(Theme.PANEL, alpha)
          );
@@ -414,7 +427,10 @@ public final class HudEditorScreen extends NsScreen {
             }
          }
 
-         if (button == 0 && RenderUtil.isHovered(mouseX, mouseY, this.layoutsX, this.buttonsY, this.layoutsX + this.layoutsW, this.buttonsY + 16)) {
+         if (button == 0 && RenderUtil.isHovered(mouseX, mouseY, this.themeX, this.buttonsY, this.themeX + GuiDraw.pillWidth("Theme"), this.buttonsY + 16)) {
+            this.minecraft.setScreen(new HudThemeScreen(this));
+            return true;
+         } else if (button == 0 && RenderUtil.isHovered(mouseX, mouseY, this.layoutsX, this.buttonsY, this.layoutsX + this.layoutsW, this.buttonsY + 16)) {
             this.layoutsOpen = !this.layoutsOpen;
             return true;
          } else {

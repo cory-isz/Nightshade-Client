@@ -188,6 +188,22 @@ public abstract class HudModule extends Module {
       this.scale.set(value);
    }
 
+   public BooleanSetting backgroundSetting() {
+      return this.background;
+   }
+
+   public ColorSetting backgroundColorSetting() {
+      return this.backgroundColor;
+   }
+
+   public ColorSetting textColorSetting() {
+      return this.textColor;
+   }
+
+   public BooleanSetting textShadowSetting() {
+      return this.textShadow;
+   }
+
    public NumberSetting scaleSetting() {
       return this.scale;
    }

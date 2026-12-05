@@ -80,6 +80,11 @@ public final class ClickGuiModule extends Module {
       return out;
    }
 
+   public void setHudStyle(String style) {
+      this.hudStyle.set(style);
+      this.applyTheme();
+   }
+
    private void applyTheme() {
       Theme.setHudStyle(this.hudStyle == null ? "Accent" : this.hudStyle.get());
       Theme.setUniversalFont(this.universalFont == null || this.universalFont.get());

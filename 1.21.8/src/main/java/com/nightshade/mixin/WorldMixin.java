@@ -16,7 +16,7 @@ public abstract class WorldMixin {
       cancellable = true
    )
    private void nightshade$rain(float delta, CallbackInfoReturnable<Float> cir) {
-      if ((Object)(Object)(Object)(Object)(Object)this instanceof ClientLevel) {
+      if ((Object)(Object)(Object)(Object)(Object)(Object)this instanceof ClientLevel) {
          float override = WeatherChanger.rainOverride();
          if (!Float.isNaN(override)) {
             cir.setReturnValue(override);
@@ -30,7 +30,7 @@ public abstract class WorldMixin {
       cancellable = true
    )
    private void nightshade$thunder(float delta, CallbackInfoReturnable<Float> cir) {
-      if ((Object)(Object)(Object)(Object)(Object)this instanceof ClientLevel) {
+      if ((Object)(Object)(Object)(Object)(Object)(Object)this instanceof ClientLevel) {
          float override = WeatherChanger.thunderOverride();
          if (!Float.isNaN(override)) {
             cir.setReturnValue(override);
