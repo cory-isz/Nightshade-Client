@@ -9,7 +9,7 @@ import net.minecraft.client.gui.GuiGraphics;
 
 public final class NsButton {
    private String label;
-   private final NsButton.Style style;
+   private NsButton.Style style;
    private final Runnable action;
    private final Animation hover = new Animation(18.0F, 0.0F);
    private boolean enabled = true;
@@ -31,6 +31,11 @@ public final class NsButton {
 
    public String label() {
       return this.label;
+   }
+
+   public NsButton style(NsButton.Style style) {
+      this.style = style;
+      return this;
    }
 
    public NsButton enabled(boolean enabled) {

@@ -24,6 +24,7 @@ import com.nightshade.update.CrashReports;
 import com.nightshade.update.UpdateChecker;
 import com.nightshade.util.Lang;
 import com.nightshade.util.LastPlayed;
+import com.nightshade.util.RecentGames;
 import java.io.InputStream;
 import java.net.URI;
 import java.nio.file.Files;
@@ -89,6 +90,8 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
    private int modsX2;
    private int modsY2;
    private int greetingBottom = 26;
+   private int lastMouseX;
+   private int lastMouseY;
    private int hintX1;
    private int hintY1;
    private int hintX2;
@@ -274,6 +277,8 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
 
    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
       this.hits.clear();
+      this.lastMouseX = mouseX;
+      this.lastMouseY = mouseY;
       String tooltip = this.renderTopBar(ctx, mouseX, mouseY, this.appear(0));
       this.renderGreeting(ctx, this.appear(1));
       this.renderPlayPanel(ctx, mouseX, mouseY, this.appear(2));
@@ -522,6 +527,41 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
             : "Last played " + Fonts.trim(this.lastPlayed.name(), Math.max(40, maxW - 90)) + " " + ago(this.lastPlayed.time()) + ".";
          Fonts.draw(ctx, what, x, ly + 12, ColorUtil.fade(Theme.TEXT_DIM, a), false);
          this.greetingBottom = ly + 22;
+         this.renderPlayAgain(ctx, x, ly + 28, maxW, a);
+      }
+   }
+
+   private void renderPlayAgain(GuiGraphicsExtractor ctx, int x, int y, int maxW, float a) {
+      if (!(a < 0.99F) && y + 16 <= this.height - 40) {
+         int mx = this.lastMouseX;
+         int my = this.lastMouseY;
+         int px = x;
+         List<RecentGames.Game> games = RecentGames.list();
+         int shown = 0;
+
+         for (RecentGames.Game g : games) {
+            String label = "▶ " + g.label();
+            int w = GuiDraw.pillWidth(label);
+            if (px + w > x + maxW || shown >= 3) {
+               break;
+            }
+
+            boolean h = this.over(mx, my, px, y, px + w, y + 16);
+            GuiDraw.pill(ctx, px, y, label, 16, h, -1, ColorUtil.withAlpha(Theme.accent(), 176));
+            this.hits.add(new NightshadeMenuScreen.Hit(px, y, px + w, y + 16, () -> RecentGames.play(g, this)));
+            px += w + 4;
+            shown++;
+         }
+
+         String qp = shown == 0 ? "Quick Play" : "More games";
+         int w = GuiDraw.pillWidth(qp);
+         if (px + w <= x + maxW) {
+            boolean h = this.over(mx, my, px, y, px + w, y + 16);
+            GuiDraw.pill(ctx, px, y, qp, 16, h, -1906960, Theme.SWITCH_OFF);
+            this.hits.add(new NightshadeMenuScreen.Hit(px, y, px + w, y + 16, () -> this.minecraft.gui.setScreen(new QuickPlayScreen(this))));
+         }
+
+         this.greetingBottom = y + 18;
       }
    }
 

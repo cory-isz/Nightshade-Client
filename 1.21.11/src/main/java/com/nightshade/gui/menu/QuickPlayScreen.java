@@ -9,6 +9,7 @@ import com.nightshade.render.Fonts;
 import com.nightshade.render.PixelIcons;
 import com.nightshade.render.RenderUtil;
 import com.nightshade.render.Theme;
+import com.nightshade.util.RecentGames;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
@@ -17,6 +18,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 public final class QuickPlayScreen extends NsMenuScreen {
+   static final String HYPIXEL = "mc.hypixel.net";
    private static final QuickPlayScreen.Section[] SECTIONS = new QuickPlayScreen.Section[]{
       new QuickPlayScreen.Section(
          "Bed Wars",
@@ -61,11 +63,25 @@ public final class QuickPlayScreen extends NsMenuScreen {
          }
       )
    };
+   private static final QuickPlayScreen.Server[] SERVERS = new QuickPlayScreen.Server[]{
+      new QuickPlayScreen.Server("Hypixel", "mc.hypixel.net", "Bed Wars, SkyWars, Duels, SkyBlock"),
+      new QuickPlayScreen.Server("CubeCraft", "play.cubecraft.net", "EggWars, SkyWars, Parkour"),
+      new QuickPlayScreen.Server("Hoplite", "hoplite.gg", "Battle royale and practice PvP"),
+      new QuickPlayScreen.Server("Minemen Club", "minemen.club", "Practice PvP and ranked duels"),
+      new QuickPlayScreen.Server("PvP Land", "pvp.land", "Practice PvP, duels and FFA"),
+      new QuickPlayScreen.Server("MCC Island", "play.mccisland.net", "MCC-style minigames"),
+      new QuickPlayScreen.Server("Wynncraft", "play.wynncraft.com", "A huge MMORPG world")
+   };
    @Nullable
    private final Screen parent;
    private final List<Object[]> buttons = new ArrayList<>();
+   private final List<Object[]> serverButtons = new ArrayList<>();
+   private final List<Object[]> recentButtons = new ArrayList<>();
    private final NsButton back = new NsButton("Back", NsButton.Style.GHOST, this::onClose);
    private final NsButton lobby = new NsButton("Lobby", NsButton.Style.SECONDARY, () -> this.send("lobby", "Lobby"));
+   private final NsButton hypixelTab = new NsButton("Hypixel", NsButton.Style.SECONDARY, () -> this.tab = 0);
+   private final NsButton serversTab = new NsButton("Other servers", NsButton.Style.SECONDARY, () -> this.tab = 1);
+   private int tab;
    private String lastSent;
 
    public QuickPlayScreen(@Nullable Screen parent) {
@@ -74,15 +90,43 @@ public final class QuickPlayScreen extends NsMenuScreen {
 
       for (QuickPlayScreen.Section section : SECTIONS) {
          for (QuickPlayScreen.Mode mode : section.modes()) {
-            NsButton b = new NsButton(mode.label(), NsButton.Style.SECONDARY, () -> this.send("play " + mode.id(), section.title() + " " + mode.label()));
+            String label = section.title() + " " + mode.label();
+            NsButton b = new NsButton(mode.label(), NsButton.Style.SECONDARY, () -> this.play(label, "play " + mode.id()));
             this.buttons.add(new Object[]{section, mode, b});
          }
       }
+
+      for (QuickPlayScreen.Server s : SERVERS) {
+         this.serverButtons.add(new Object[]{s, new NsButton("Join", NsButton.Style.SECONDARY, () -> this.join(s))});
+      }
+
+      this.refreshRecent();
+   }
+
+   private void refreshRecent() {
+      this.recentButtons.clear();
+
+      for (RecentGames.Game g : RecentGames.list()) {
+         if (this.recentButtons.size() >= 4) {
+            break;
+         }
+
+         this.recentButtons.add(new Object[]{g, new NsButton(g.label(), NsButton.Style.PRIMARY, () -> RecentGames.play(g, this))});
+      }
+   }
+
+   private boolean onHypixel() {
+      return HypixelTools.onHypixel();
+   }
+
+   private void play(String label, String command) {
+      this.lastSent = command;
+      RecentGames.play(new RecentGames.Game(label, command, "mc.hypixel.net", "Hypixel", System.currentTimeMillis()), this);
    }
 
    private void send(String command, String what) {
-      if (!HypixelTools.onHypixel()) {
-         NightshadeClient.client().notifications().info("Quick Play", "Join Hypixel first - it is in Multiplayer > Featured");
+      if (!this.onHypixel()) {
+         NightshadeClient.client().notifications().info("Quick Play", "You're not on Hypixel");
       } else {
          this.minecraft.getConnection().sendCommand(command);
          this.lastSent = command;
@@ -91,16 +135,36 @@ public final class QuickPlayScreen extends NsMenuScreen {
       }
    }
 
+   private void join(QuickPlayScreen.Server s) {
+      RecentGames.connect(this.minecraft, this, s.name(), s.address());
+   }
+
    public String lastSentForTest() {
       return this.lastSent;
+   }
+
+   public void tabForTest(int t) {
+      this.tab = t;
+   }
+
+   public int serverCountForTest() {
+      return SERVERS.length;
+   }
+
+   public int recentCountForTest() {
+      return this.recentButtons.size();
    }
 
    public void onClose() {
       this.minecraft.setScreen(this.parent);
    }
 
-   private static int contentBottom(int cols) {
-      int y = 46;
+   private int top() {
+      return this.recentButtons.isEmpty() ? 62 : 105;
+   }
+
+   private int contentBottom(int cols) {
+      int y = this.top();
 
       for (int s = 0; s < SECTIONS.length; s++) {
          if (s > 0) {
@@ -129,19 +193,54 @@ public final class QuickPlayScreen extends NsMenuScreen {
       RenderUtil.roundedRect(ctx, x1, 9, x1 + 22, 31, 6, ColorUtil.withAlpha(Theme.accent(), 85));
       PixelIcons.menu(ctx, PixelIcons.MENU_PLAY, x1 + 2, 11, 2, -1448705, Theme.accentLight());
       Fonts.draw(ctx, "Quick Play", x1 + 30, 11, -1, false);
-      boolean on = HypixelTools.onHypixel();
-      Fonts.draw(
-         ctx,
-         on ? "Pick a game - you join it right away" : "Hypixel only - join Hypixel first (Multiplayer > Featured)",
-         x1 + 30,
-         22,
-         on ? Theme.TEXT_DIM : -14249,
-         false
-      );
-      int y = 46;
+      boolean on = this.onHypixel();
+      String sub = this.tab == 1
+         ? "Popular servers - one click to join"
+         : (on ? "Pick a game - you join it right away" : "Pick a game - we'll join Hypixel and start it for you");
+      Fonts.draw(ctx, sub, x1 + 30, 22, Theme.TEXT_DIM, false);
+      int tw = 96;
+      this.hypixelTab.style(this.tab == 0 ? NsButton.Style.PRIMARY : NsButton.Style.SECONDARY);
+      this.serversTab.style(this.tab == 1 ? NsButton.Style.PRIMARY : NsButton.Style.SECONDARY);
+      this.hypixelTab.render(ctx, x1, 38, tw, 16, mouseX, mouseY);
+      this.serversTab.render(ctx, x1 + tw + 6, 38, tw, 16, mouseX, mouseY);
+      int y = 62;
+      if (!this.recentButtons.isEmpty()) {
+         Fonts.draw(ctx, "Play again", x1, y, Theme.accentLight(), false);
+         y += 13;
+         int n = this.recentButtons.size();
+         int gap = 6;
+         int bw = (x2 - x1 - gap * (n - 1)) / n;
+
+         for (int i = 0; i < n; i++) {
+            NsButton b = (NsButton)this.recentButtons.get(i)[1];
+            RecentGames.Game g = (RecentGames.Game)this.recentButtons.get(i)[0];
+            b.label(Fonts.trim(g.label(), bw - 10));
+            b.render(ctx, x1 + i * (bw + gap), y, bw, 18, mouseX, mouseY);
+         }
+
+         y += 30;
+      }
+
+      if (this.tab == 0) {
+         this.renderModes(ctx, x1, x2, y, mouseX, mouseY);
+      } else {
+         this.renderServers(ctx, x1, x2, y, mouseX, mouseY);
+      }
+
+      this.lobby.enabled(on);
+      int fy = this.height - 26;
+      this.back.render(ctx, x1, fy, 70, 18, mouseX, mouseY);
+      if (this.tab == 0) {
+         this.lobby.render(ctx, x2 - 90, fy, 90, 18, mouseX, mouseY);
+      }
+
+      Notifications.renderIfEnabled(ctx);
+   }
+
+   private void renderModes(GuiGraphics ctx, int x1, int x2, int y, int mouseX, int mouseY) {
       int cols = 4;
 
-      while (cols < 6 && contentBottom(cols) > this.height - 32) {
+      while (cols < 6 && this.contentBottom(cols) > this.height - 32) {
          cols++;
       }
 
@@ -167,24 +266,67 @@ public final class QuickPlayScreen extends NsMenuScreen {
          }
 
          NsButton b = (NsButton)entry[2];
-         b.enabled(on);
          b.render(ctx, x1 + col * (bw + gap), y, bw, 18, mouseX, mouseY);
          col++;
       }
+   }
 
-      this.lobby.enabled(on);
-      int fy = this.height - 26;
-      this.back.render(ctx, x1, fy, 70, 18, mouseX, mouseY);
-      this.lobby.render(ctx, x2 - 90, fy, 90, 18, mouseX, mouseY);
-      Notifications.renderIfEnabled(ctx);
+   private void renderServers(GuiGraphics ctx, int x1, int x2, int y, int mouseX, int mouseY) {
+      int rowH = 24;
+      int avail = this.height - 34 - y;
+      int rows = Math.max(1, avail / (rowH + 4));
+
+      for (int i = 0; i < this.serverButtons.size() && i < rows; i++) {
+         QuickPlayScreen.Server s = (QuickPlayScreen.Server)this.serverButtons.get(i)[0];
+         NsButton b = (NsButton)this.serverButtons.get(i)[1];
+         int ry = y + i * (rowH + 4);
+         boolean here = this.minecraft.getCurrentServer() != null
+            && this.minecraft.getConnection() != null
+            && this.minecraft.getCurrentServer().ip != null
+            && this.minecraft.getCurrentServer().ip.equalsIgnoreCase(s.address());
+         RenderUtil.roundedRect(ctx, x1, ry, x2, ry + rowH, 5, Theme.PANEL);
+         RenderUtil.roundedOutline(ctx, x1, ry, x2, ry + rowH, 5, here ? Theme.accent() : 654311423);
+         Fonts.draw(ctx, s.name(), x1 + 8, ry + 4, -1, false);
+         Fonts.draw(ctx, Fonts.trim(s.about() + "  -  " + s.address(), x2 - x1 - 90), x1 + 8, ry + 14, Theme.TEXT_DIM, false);
+         b.label(here ? "You're here" : "Join");
+         b.enabled(!here);
+         b.render(ctx, x2 - 76, ry + 3, 70, 18, mouseX, mouseY);
+      }
+
+      Fonts.draw(
+         ctx,
+         "Some servers don't support the newest Minecraft versions right away.",
+         x1,
+         Math.min(this.height - 44, y + this.serverButtons.size() * (rowH + 4) + 4),
+         Theme.TEXT_MUTED,
+         false
+      );
    }
 
    @Override
    protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
-      if (!this.back.click(mouseX, mouseY, button) && !this.lobby.click(mouseX, mouseY, button)) {
-         for (Object[] entry : this.buttons) {
-            if (((NsButton)entry[2]).click(mouseX, mouseY, button)) {
+      if (!this.back.click(mouseX, mouseY, button) && !this.hypixelTab.click(mouseX, mouseY, button) && !this.serversTab.click(mouseX, mouseY, button)) {
+         for (Object[] entry : this.recentButtons) {
+            if (((NsButton)entry[1]).click(mouseX, mouseY, button)) {
                return true;
+            }
+         }
+
+         if (this.tab == 0) {
+            if (this.lobby.click(mouseX, mouseY, button)) {
+               return true;
+            }
+
+            for (Object[] entryx : this.buttons) {
+               if (((NsButton)entryx[2]).click(mouseX, mouseY, button)) {
+                  return true;
+               }
+            }
+         } else {
+            for (Object[] entryxx : this.serverButtons) {
+               if (((NsButton)entryxx[1]).click(mouseX, mouseY, button)) {
+                  return true;
+               }
             }
          }
 
@@ -198,5 +340,8 @@ public final class QuickPlayScreen extends NsMenuScreen {
    }
 
    private record Section(String title, QuickPlayScreen.Mode[] modes) {
+   }
+
+   private record Server(String name, String address, String about) {
    }
 }

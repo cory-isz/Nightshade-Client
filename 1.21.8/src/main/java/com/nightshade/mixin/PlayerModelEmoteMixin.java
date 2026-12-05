@@ -19,7 +19,7 @@ public abstract class PlayerModelEmoteMixin {
    private void nightshade$emote(PlayerRenderState state, CallbackInfo ci) {
       Minecraft mc = Minecraft.getInstance();
       if (Emotes.playing() && mc.player != null && state.id == mc.player.getId() && state.id != -735412) {
-         HumanoidModel<?> m = (HumanoidModel<?>)(Object)(Object)this;
+         HumanoidModel<?> m = (HumanoidModel<?>)(Object)(Object)(Object)this;
          Emotes.apply(m.head, m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg);
       }
    }

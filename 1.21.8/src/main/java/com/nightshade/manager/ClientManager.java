@@ -23,6 +23,7 @@ import com.nightshade.util.FrameTimeTracker;
 import com.nightshade.util.LastPlayed;
 import com.nightshade.util.Log;
 import com.nightshade.util.NotificationManager;
+import com.nightshade.util.RecentGames;
 import com.nightshade.waypoint.WaypointManager;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -109,6 +110,7 @@ public final class ClientManager {
          Wardrobe.tick(client);
          ServerWatch.tick(client);
          Friends.tick(client);
+         RecentGames.tick(client);
       });
       HudElementRegistry.addLast(ResourceLocation.fromNamespaceAndPath("nightshade", "hud"), (context, tickCounter) -> {
          this.frameTimes.onFrame();
