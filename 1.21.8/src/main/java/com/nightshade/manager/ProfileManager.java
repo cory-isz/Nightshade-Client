@@ -2,20 +2,30 @@ package com.nightshade.manager;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.nightshade.module.Module;
+import com.nightshade.module.ModuleSetting;
 import com.nightshade.module.interfaces.ProfilesModule;
 import com.nightshade.util.Log;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.Map.Entry;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.EndTick;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -46,6 +56,8 @@ public final class ProfileManager {
    private JsonObject beforeServerSnapshot;
    @Nullable
    private String activeServerProfile;
+   static final String CODE_PREFIX = "NSPROF1:";
+   static final int MAX_CODE_BYTES = 262144;
 
    public ProfileManager(ClientManager client, Path configRoot) {
       this.client = client;
@@ -113,10 +125,30 @@ public final class ProfileManager {
    public void apply(JsonObject snapshot) {
       if (snapshot.has("modules") && snapshot.get("modules").isJsonObject()) {
          JsonObject modules = snapshot.getAsJsonObject("modules");
+         boolean compact = snapshot.has("compact") && snapshot.get("compact").getAsBoolean();
 
          for (Entry<String, JsonElement> entry : modules.entrySet()) {
             Module module = this.client.modules().getById(entry.getKey());
             if (module != null && entry.getValue().isJsonObject()) {
+               if (compact) {
+                  JsonObject m = entry.getValue().getAsJsonObject();
+                  JsonObject listed = m.has("settings") && m.get("settings").isJsonObject() ? m.getAsJsonObject("settings") : new JsonObject();
+
+                  for (ModuleSetting<?> setting : module.getSettings()) {
+                     if (setting.persistent() && !listed.has(setting.getName())) {
+                        setting.reset();
+                     }
+                  }
+
+                  if (!m.has("keybind")) {
+                     module.setKeybindRaw(module.getDefaultKeybind());
+                  }
+
+                  if (!m.has("bindMode")) {
+                     module.setBindMode(module.getDefaultBindMode());
+                  }
+               }
+
                Boolean enabled = this.client.config().readModuleData(module, entry.getValue().getAsJsonObject());
                if (enabled != null
                   && module.isToggleable()
@@ -128,6 +160,131 @@ public final class ProfileManager {
                module.markDirty();
             }
          }
+      }
+   }
+
+   @Nullable
+   public String shareCode(String name) {
+      Path path = this.file(name);
+      JsonObject full = Files.exists(path) ? this.client.config().readJson(path) : null;
+      if (full != null && full.has("modules") && full.get("modules").isJsonObject()) {
+         JsonObject out = new JsonObject();
+         out.addProperty("version", 1);
+         out.addProperty("compact", true);
+         out.addProperty("name", name);
+         JsonObject modules = new JsonObject();
+
+         for (Entry<String, JsonElement> entry : full.getAsJsonObject("modules").entrySet()) {
+            Module module = this.client.modules().getById(entry.getKey());
+            if (module != null && entry.getValue().isJsonObject()) {
+               JsonObject src = entry.getValue().getAsJsonObject();
+               JsonObject m = new JsonObject();
+               boolean enabled = src.has("enabled") && src.get("enabled").getAsBoolean();
+               m.addProperty("enabled", enabled);
+               if (src.has("keybind") && !src.get("keybind").equals(module.getDefaultKeybind().toJson())) {
+                  m.add("keybind", src.get("keybind"));
+               }
+
+               if (src.has("bindMode") && !src.get("bindMode").getAsString().equals(module.getDefaultBindMode().name())) {
+                  m.add("bindMode", src.get("bindMode"));
+               }
+
+               if (src.has("settings") && src.get("settings").isJsonObject()) {
+                  JsonObject changed = new JsonObject();
+                  JsonObject settings = src.getAsJsonObject("settings");
+
+                  for (ModuleSetting<?> setting : module.getSettings()) {
+                     JsonElement v = settings.get(setting.getName());
+                     if (v != null && setting.persistent() && !v.equals(setting.defaultJson())) {
+                        changed.add(setting.getName(), v);
+                     }
+                  }
+
+                  if (changed.size() > 0) {
+                     m.add("settings", changed);
+                  }
+               }
+
+               if (enabled && src.has("hud")) {
+                  m.add("hud", src.get("hud"));
+               }
+
+               modules.add(entry.getKey(), m);
+            }
+         }
+
+         out.add("modules", modules);
+
+         try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+
+            try (GZIPOutputStream gz = new GZIPOutputStream(bytes)) {
+               gz.write(out.toString().getBytes(StandardCharsets.UTF_8));
+            }
+
+            return "NSPROF1:" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray());
+         } catch (IOException var19) {
+            return null;
+         }
+      } else {
+         return null;
+      }
+   }
+
+   public ProfileManager.Imported importCode(String text) {
+      if (text != null && text.trim().startsWith("NSPROF1:")) {
+         JsonObject json;
+         try {
+            label100: {
+               byte[] packed = Base64.getUrlDecoder().decode(text.trim().substring("NSPROF1:".length()).replaceAll("\\s", ""));
+
+               ProfileManager.Imported i;
+               try (GZIPInputStream gz = new GZIPInputStream(new ByteArrayInputStream(packed))) {
+                  byte[] raw = gz.readNBytes(262145);
+                  if (raw.length <= 262144) {
+                     json = JsonParser.parseString(new String(raw, StandardCharsets.UTF_8)).getAsJsonObject();
+                     break label100;
+                  }
+
+                  i = new ProfileManager.Imported(null, "That code is too big");
+               }
+
+               return i;
+            }
+         } catch (Exception var10) {
+            return new ProfileManager.Imported(null, "That profile code is damaged - copy it again");
+         }
+
+         if (json.has("modules") && json.get("modules").isJsonObject()) {
+            json.addProperty("compact", true);
+            String base = json.has("name") && json.get("name").isJsonPrimitive() ? json.get("name").getAsString().replaceAll("[^A-Za-z0-9 _-]", "").trim() : "";
+            if (base.isEmpty()) {
+               base = "Shared";
+            }
+
+            if (base.length() > 26) {
+               base = base.substring(0, 26).trim();
+            }
+
+            String name = base;
+            Set<String> taken = new HashSet<>();
+
+            for (String n : this.list()) {
+               taken.add(n.toLowerCase(Locale.ROOT));
+            }
+
+            for (int i = 2; taken.contains(name.toLowerCase(Locale.ROOT)) && i < 100; i++) {
+               name = base + " " + i;
+            }
+
+            json.addProperty("name", name);
+            this.client.config().write(this.file(name), json);
+            return new ProfileManager.Imported(name, null);
+         } else {
+            return new ProfileManager.Imported(null, "That profile code is damaged - copy it again");
+         }
+      } else {
+         return new ProfileManager.Imported(null, "No profile code on your clipboard (they start with NSPROF1:)");
       }
    }
 
@@ -376,5 +533,8 @@ public final class ProfileManager {
       JsonObject json = new JsonObject();
       this.serverProfiles.forEach(json::addProperty);
       this.client.config().write(this.serversFile, json);
+   }
+
+   public record Imported(@Nullable String name, @Nullable String error) {
    }
 }

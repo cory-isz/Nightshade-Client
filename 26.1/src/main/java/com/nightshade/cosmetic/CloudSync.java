@@ -79,6 +79,8 @@ public final class CloudSync {
    public static volatile boolean pretendOnlineForTest;
    private static volatile int weekMinutes;
    private static volatile boolean weekGoalDone;
+   @Nullable
+   public static volatile String webCodeForTest;
 
    @Nullable
    public static String invitedBy() {
@@ -252,7 +254,15 @@ public final class CloudSync {
       return withNotes(call("POST", "/v1/me/invite", b));
    }
 
-   @Nullable
+   public static String webCode() {
+      if (webCodeForTest != null) {
+         return webCodeForTest;
+      } else {
+         JsonObject r = call("POST", "/v1/me/weblink", new JsonObject());
+         return r != null && r.has("code") ? r.get("code").getAsString() : null;
+      }
+   }
+
    public static String redeemCode(String code) {
       JsonObject b = new JsonObject();
       b.addProperty("code", code.trim());

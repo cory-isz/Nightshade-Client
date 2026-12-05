@@ -9,6 +9,7 @@ import com.nightshade.module.hud.ComboTrainerHud;
 import com.nightshade.module.hud.CompassHud;
 import com.nightshade.module.hud.CoordinatesHud;
 import com.nightshade.module.hud.CpsHud;
+import com.nightshade.module.hud.CustomTextHud;
 import com.nightshade.module.hud.DayCounterHud;
 import com.nightshade.module.hud.FpsPingHud;
 import com.nightshade.module.hud.ItemCounterHud;
@@ -139,6 +140,7 @@ public final class ModuleRegistry {
       manager.register(new ItemCounterHud());
       manager.register(new ClockHud());
       manager.register(new ServerAddressHud());
+      manager.register(new CustomTextHud());
       manager.register(new ComboCounterHud());
       manager.register(new ComboTrainerHud());
       manager.register(new SessionRecap());

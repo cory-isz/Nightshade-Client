@@ -29,6 +29,7 @@ public final class ProfilesScreen extends NsMenuScreen {
    private List<String> profiles = List.of();
    private final NsButton save = new NsButton("Save current", NsButton.Style.PRIMARY, this::saveCurrent);
    private final NsButton done = new NsButton("Done", NsButton.Style.SECONDARY, this::onClose);
+   private final NsButton importCode = new NsButton("Import code", NsButton.Style.SECONDARY, this::importFromClipboard);
    private int panelX;
    private int panelY;
    private int panelW;
@@ -83,6 +84,28 @@ public final class ProfilesScreen extends NsMenuScreen {
          this.error = null;
          this.nameField.setValue("");
          NightshadeClient.client().notifications().success("Profiles", "Saved '" + name + "'");
+         this.refresh();
+      }
+   }
+
+   private void share(String name) {
+      String code = this.manager().shareCode(name);
+      if (code == null) {
+         this.error = "Couldn't read '" + name + "'";
+      } else {
+         this.minecraft.keyboardHandler.setClipboard(code);
+         this.error = null;
+         NightshadeClient.client().notifications().success("Profiles", "Share code for '" + name + "' copied (" + code.length() + " characters)");
+      }
+   }
+
+   private void importFromClipboard() {
+      ProfileManager.Imported r = this.manager().importCode(this.minecraft.keyboardHandler.getClipboard());
+      if (r.error() != null) {
+         this.error = r.error();
+      } else {
+         this.error = null;
+         NightshadeClient.client().notifications().success("Profiles", "Imported '" + r.name() + "' - press Load to use it");
          this.refresh();
       }
    }
@@ -164,6 +187,7 @@ public final class ProfilesScreen extends NsMenuScreen {
       }
 
       this.done.render(ctx, this.panelX + this.panelW - 86, this.panelY + this.panelH - 26, 70, 16, mouseX, mouseY);
+      this.importCode.render(ctx, this.panelX + this.panelW - 182, this.panelY + this.panelH - 26, 90, 16, mouseX, mouseY);
       Notifications.renderIfEnabled(ctx);
       if (tooltip != null) {
          GuiDraw.tooltip(ctx, tooltip, mouseX, mouseY, this.width, this.height);
@@ -204,6 +228,8 @@ public final class ProfilesScreen extends NsMenuScreen {
                GuiDraw.pill(ctx, bx, y + 5, label, 14, h, label.equals("Delete") ? -25938 : -1906960, label.equals("Load") ? Theme.SELECTED : Theme.SWITCH_OFF);
                if (h && label.startsWith("Link")) {
                   tooltip = "Load this profile automatically whenever you join " + server;
+               } else if (h && label.equals("Share")) {
+                  tooltip = "Copy a share code for this profile - friends paste it with Import code";
                } else if (h && label.startsWith("For ")) {
                   tooltip = "Load this profile automatically whenever you play " + this.manager().currentGame() + " (on any server)";
                }
@@ -218,7 +244,7 @@ public final class ProfilesScreen extends NsMenuScreen {
    }
 
    private List<String> actions(@Nullable String server, boolean linked, String name) {
-      List<String> out = new ArrayList<>(List.of("Delete"));
+      List<String> out = new ArrayList<>(List.of("Delete", "Share"));
       if (server != null) {
          out.add(linked ? "Unlink" : "Link");
       }
@@ -245,7 +271,7 @@ public final class ProfilesScreen extends NsMenuScreen {
 
    @Override
    protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
-      if (!this.save.click(mouseX, mouseY, button) && !this.done.click(mouseX, mouseY, button)) {
+      if (!this.save.click(mouseX, mouseY, button) && !this.done.click(mouseX, mouseY, button) && !this.importCode.click(mouseX, mouseY, button)) {
          if (button == 0 && !(mouseY < this.listTop) && !(mouseY >= this.listBottom)) {
             String server = ProfileManager.currentServerAddress();
 
@@ -267,6 +293,9 @@ public final class ProfilesScreen extends NsMenuScreen {
                               break;
                            case "Delete":
                               this.delete(name);
+                              break;
+                           case "Share":
+                              this.share(name);
                               break;
                            case "Link":
                            case "Unlink":
@@ -302,6 +331,19 @@ public final class ProfilesScreen extends NsMenuScreen {
       } else {
          return true;
       }
+   }
+
+   public void shareForTest(String name) {
+      this.share(name);
+   }
+
+   public void importForTest() {
+      this.importFromClipboard();
+   }
+
+   @Nullable
+   public String errorForTest() {
+      return this.error;
    }
 
    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {

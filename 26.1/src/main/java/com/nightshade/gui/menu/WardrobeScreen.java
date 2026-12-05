@@ -92,6 +92,8 @@ public final class WardrobeScreen extends NsMenuScreen {
    private EditBox codeField;
    private EditBox inviteField;
    private final NsButton redeemButton = new NsButton("Redeem", NsButton.Style.PRIMARY, this::redeemCode);
+   private final NsButton webButton = new NsButton("See your points on the website", NsButton.Style.SECONDARY, this::webCode);
+   private volatile String webCode;
    private final NsButton inviteButton = new NsButton("Save", NsButton.Style.SECONDARY, this::saveInviter);
    private volatile String pointsMessage;
    private volatile int pointsMessageColor = Theme.TEXT_DIM;
@@ -202,6 +204,30 @@ public final class WardrobeScreen extends NsMenuScreen {
       return f;
    }
 
+   private void webCode() {
+      if (!this.pointsBusy) {
+         this.pointsBusy = true;
+         this.pointsMessage = "Getting a code...";
+         this.pointsMessageColor = Theme.TEXT_DIM;
+         Thread th = new Thread(() -> {
+            String code = CloudSync.webCode();
+            this.pointsBusy = false;
+            this.webCode = code;
+            if (code != null) {
+               String shown = code.substring(0, 4) + " " + code.substring(4);
+               this.minecraft.execute(() -> this.minecraft.keyboardHandler.setClipboard(code));
+               this.pointsMessage = "Code " + shown + " (copied) - enter it at nightshade.vercel.app/account within 10 minutes";
+               this.pointsMessageColor = -6301520;
+            } else {
+               this.pointsMessage = "Couldn't get a code - try again in a moment";
+               this.pointsMessageColor = -28765;
+            }
+         }, "Nightshade web code");
+         th.setDaemon(true);
+         th.start();
+      }
+   }
+
    private void redeemCode() {
       String code = this.codeField == null ? "" : this.codeField.getValue().trim();
       if (!code.isEmpty() && !this.pointsBusy) {
@@ -246,6 +272,8 @@ public final class WardrobeScreen extends NsMenuScreen {
    private boolean pointsClick(double mx, double my, int button) {
       if (my < 40.0 || my >= this.pointsClipBottom()) {
          return false;
+      } else if (this.webButton.click(mx, my, button)) {
+         return true;
       } else if (this.redeemButton.click(mx, my, button)) {
          return true;
       } else if (CloudSync.canBeInvited() && this.inviteButton.click(mx, my, button)) {
@@ -316,6 +344,14 @@ public final class WardrobeScreen extends NsMenuScreen {
       Wardrobe.clearPreview();
       Wardrobe.save();
       this.minecraft.setScreen(this.parent);
+   }
+
+   public void webCodeForTest() {
+      this.webCode();
+   }
+
+   public String pointsMessageForTest() {
+      return this.pointsMessage;
    }
 
    public void selectForTest(Catalog.Category c, String id) {
@@ -1183,10 +1219,16 @@ public final class WardrobeScreen extends NsMenuScreen {
             }
          }
 
+         this.webButton.render(ctx, x1, y, Math.min(this.gx2() - x1, Fonts.width("See your points on the website") + 24), 16, mx, my);
+         y += 20;
          String msg = this.pointsMessage;
          if (msg != null) {
-            Fonts.draw(ctx, Fonts.trim(msg, this.gx2() - x1), x1, y, this.pointsMessageColor, false);
-            y += 12;
+            for (String line : wrap(msg, this.gx2() - x1)) {
+               Fonts.draw(ctx, line, x1, y, this.pointsMessageColor, false);
+               y += 11;
+            }
+
+            y++;
          }
 
          y += 4;

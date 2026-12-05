@@ -16,6 +16,6 @@ public abstract class AvatarRendererLayerMixin {
       at = {@At("TAIL")}
    )
    private void nightshade$cosmeticLayer(Context context, boolean slim, CallbackInfo ci) {
-      ((LivingEntityRendererAccess)(Object)(Object)(Object)(Object)(Object)(Object)this).nightshade$addLayer(new CosmeticLayer((PlayerRenderer)(Object)(Object)(Object)(Object)(Object)(Object)this));
+      ((LivingEntityRendererAccess)(Object)(Object)(Object)(Object)(Object)(Object)(Object)this).nightshade$addLayer(new CosmeticLayer((PlayerRenderer)(Object)(Object)(Object)(Object)(Object)(Object)(Object)this));
    }
 }

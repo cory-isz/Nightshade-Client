@@ -22,7 +22,7 @@ public abstract class ChatHudMixin {
    )
    private Component nightshade$timestamp(Component message) {
       AutoGG.onChat(message);
-      return ChatTimestamps.decorate(ChatTools.mention(ChatTools.stack((ChatComponent)(Object)(Object)(Object)(Object)(Object)(Object)this, NickHider.chat(message))));
+      return ChatTimestamps.decorate(ChatTools.mention(ChatTools.stack((ChatComponent)(Object)(Object)(Object)(Object)(Object)(Object)(Object)this, NickHider.chat(message))));
    }
 
    @ModifyConstant(

@@ -80,6 +80,20 @@ public abstract class ModuleSetting<T> {
 
    public abstract JsonElement toJson();
 
+   public JsonElement defaultJson() {
+      T current = this.value;
+      this.value = this.getDefault();
+
+      JsonElement var2;
+      try {
+         var2 = this.toJson();
+      } finally {
+         this.value = current;
+      }
+
+      return var2;
+   }
+
    public abstract boolean fromJson(JsonElement var1);
 
    protected void load(T newValue) {
