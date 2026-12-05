@@ -1,0 +1,114 @@
+Nightshade Client
+
+One mod. Everything you need.
+A clean, modern PvP client for Fabric.
+Beautiful menus, a drag-and-drop HUD, fight replays, 3D cosmetics and 75+ modules - in a single mod that works in any launcher.
+
+Minecraft 1.21.8 · 1.21.11 · 26.1 · 26.2 · 26.3  |  Requires Fabric API  |  Sodium compatible
+
+🌐 Website (https://nightshade.vercel.app)  ·  💬 Discord (https://discord.gg/SWuCFbTFuK)
+
+Also on Minecraft 1.8.9 for Forge, Legacy Fabric and Ornithe
+
+A client that feels finished
+
+- Modern main menu - a slim top bar, your account, and a play panel with your recent worlds and servers (with their icons). One click and you are back in.
+- Living backgrounds - Aurora Peaks, Night Forest, Deep Space or Nightshade Sky, animated with gentle parallax. Prefer it still? One switch freezes it.
+- One look everywhere - the Poppins font (or Inter) across all of Minecraft: chat, menus, tooltips, signs. Ten colour themes recolour the whole client at once.
+- Modules menu with category tabs, favourites and a search that also finds settings - every module has its keybind and full-page settings (with per-setting reset) one click away.
+- Setup in 30 seconds - a first-launch wizard picks your modules, HUD layout, theme and performance level for how you play.
+- Server browser with your servers and featured PvP servers, live players and ping, search and a right-click menu. Watch a server to get a message when it comes back online, and hover the player count for a 24-hour graph.
+- Pause menu that shows your character, where you are, and everything you need.
+- Three menu styles if you like the older layouts.
+
+Wardrobe & cosmetics
+
+Open the Wardrobe and spin a 3D model of yourself while you try things on: feathered and membrane wings that spread open when you jump, sprint or fly, hats, painted capes, glowing auras and pets that follow you around. Filter, sort, star your favourites and save up to three outfits.
+
+The Shop - a featured deal every day, a daily rotation, weekly Legendary and Mythic picks, a 4-hour flash deal and a weekly bundle. Earn points just by playing (60 an hour, a daily bonus that grows with your streak, +200 for a 7-day streak and +250 for 5 hours in a week), play together with other Nightshade players for bonus points, invite friends (+300 for you, +150 for them) and redeem codes from the Discord. Unlocks are yours for good.
+
+Limited cosmetics - seasonal sets sold only for a short time at a special price, like the Winter set (until January 1). New cosmetics arrive without updating the mod.
+
+Emote Wheel - press B to wave, cheer, sit and more.
+
+Other Nightshade players see your cosmetics, and you see theirs. You're signed in with your Minecraft account (the same check servers use), so nobody can wear cosmetics as you, and your points and unlocks follow you to any computer. Nightshade players get a small flower badge next to their name. Don't want to share? Turn off Show Mine To Others in Cosmetics.
+
+HUD
+
+Place, scale and snap everything in the HUD Editor, start from a one-click layout (Minimal, PvP, Streamer or Survival), and choose a HUD style: Accent, Glass, Minimal or Classic.
+
+Armor Status · Biome · CPS · Clock · Combo Counter · Compass · Coordinates · Day Counter · FPS & Ping · Item Counter · Keystrokes · Last Death · Light Level · Memory · Module List · Pack Display · Potion Effects · Rotation · Saturation · Server Address · Session Stats · Speed · Stopwatch · Target HUD · Watermark
+
+PvP
+
+Combo Trainer - your live combo, best and average combo, hit trade and a chart of your last ten combos.
+
+Session Recap - a summary after every fight, and when you leave a server, your kills, deaths, K/D, accuracy, crits, best combo and every fight you had.
+
+Sprint Trainer - shows after every hit whether your W-tap was on time, too short, too long or missed.
+
+Old Animations · Hit Feedback · Hitboxes · Health Tags · Damage Indicators · Hit Particles · Hit Sounds · Hit Color · Kill Effects · Reach Display · Cooldown HUD · Shield Status · Totem Pop Counter · Low Health Warning · Durability Warning · Item View · Block Outline · TNT Countdown · Auto GG
+
+Crosshair Editor - draw your own pixel crosshair, start from 12 presets and share it with a code. Add your own cooldown bars - bar, arc, dots or line, your colours and sizes, plus a second bar for item cooldowns like pearls and shields.
+
+Fight Replay keeps the last 30 seconds of the players around you. Save a clip with one key and rewatch it from your own view, a follow or orbit camera, or a free camera you fly around - pause, slow motion, seek.
+
+Performance
+
+Boost FPS - install Sodium, Lithium, FerriteCore, ImmediatelyFast, ModernFix and Entity Culling from Modrinth in one click, then run the 15-second FPS test to see the difference.
+
+FPS Boost - one click for faster video settings, with undo. A frame-time graph in the FPS HUD shows every stutter.
+
+Entity Culling · Shadow Culling · Name Tag Culling · Entity Render Limiter · Block Entity Culling · Particle Optimizer · Weather & Clouds · Animation Optimizer · Effect Reducer · Dynamic FPS · Menu FPS Cap · Menu Optimizer
+
+Pairs perfectly with Sodium - Options › Video opens Sodium's settings when it is installed.
+
+Everyday tools
+
+- Friends - press O to see everyone on your server with their ping and a badge for Nightshade players; message, party-invite or star them, and get a notice when a friend joins your server
+- Zoom, Freelook, Snaplook, Toggle Sprint & Sneak
+- Nick Hider - show a nickname instead of your name in chat, tab and your name tag (perfect for streaming)
+- Item Physics, Fullbright, Low Fire, No Hurt Cam, No Fog, Time & Weather Changer, Scoreboard tweaks
+- Minimap and a full-screen World Map (M) with players, mobs and waypoints
+- Waypoints with a manager, beams and a HUD - or drop one anywhere on the World Map
+- Chat timestamps, search, copy, anti-spam, mention highlights and a longer history
+- Discord Rich Presence - show off what you are playing
+- Spotify HUD with album art and progress, plus media keys - no login needed
+- Screenshot manager with thumbnails and a full-size viewer
+- Chat Hotkeys - send "gg", "/lobby" or any command with one key
+- Quick Play for Hypixel - join Bed Wars, SkyWars, Duels and more in one click, plus Auto Tip
+- Profiles - save setups and pick one per server right from the server list; changes you make on a server are remembered
+- Mod menu in game - configure your other mods without leaving the world, browse Modrinth, check for updates
+- Accounts - switch accounts from the main menu
+- Skins (in the Wardrobe) - save skins, copy any player's skin, try them on and change your skin without leaving the game
+- Update notifications and a crash reporter that copies a clean report for support
+
+Minecraft 1.8.9
+
+A lighter edition made for 1.8.9 PvP: the Nightshade main menu with a one-click Hypixel button, the module menu and HUD editor, six colour themes, and 33 modules - FPS, CPS, Keystrokes, Armor Status, Potion Effects, Reach and Combo HUDs, Toggle Sprint, Zoom, Custom Crosshair, Hit Colour, Block Outline, Static FOV, Bed Wars Game Timers, Resource and Item Counters, Game Stats, Requeue, Auto GG, Time Changer, Chat Timestamps and more. Bind any module to a key or a side mouse button.
+
+Download the version for your loader - Forge, Legacy Fabric or Ornithe - from the Versions tab.
+
+Install
+
+1. Install Fabric Loader and Fabric API for your Minecraft version.
+2. Put the Nightshade jar in your mods folder.
+3. Start the game and press Right Shift to open the modules menu.
+
+Nightshade is fully client-side - no server mod needed. It only shows information and changes visuals; it never moves, aims or clicks for you.
+
+Matching resource pack
+
+Complete the look with the Nightshade PvP (https://modrinth.com/resourcepack/nightshade-pvp) resource pack.
+
+Online features and privacy
+
+Nightshade works offline. These online features are optional, and each only talks to the service it needs:
+
+- Cosmetics service (nightshade-cosmetics.nightshadeclient.workers.dev): when you're signed in to Minecraft, the game proves who you are with the same check Minecraft servers use, then stores your points, unlocks and outfit there so other Nightshade players can see your cosmetics. It sends your Minecraft UUID, username and outfit, never your password or login token. It also downloads new cosmetics: only models and details, signed so they can't be faked, never code. Turn off Show Mine To Others in Cosmetics to keep your cosmetics to yourself.
+- Modrinth (api.modrinth.com): the in-game mod browser and update checks.
+- Discord Rich Presence and the Spotify HUD only talk to the Discord and Spotify apps on your own computer.
+- Accounts: Microsoft logins are stored encrypted on your computer and only ever sent to Microsoft.
+- Skins (api.minecraftservices.com, api.mojang.com): looking up a player's skin and changing yours use Minecraft's own services, the same as the Launcher. Your saved skins stay on your computer.
+
+No analytics, no tracking, nothing sold.
