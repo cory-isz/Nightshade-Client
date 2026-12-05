@@ -1,7 +1,6 @@
 package com.nightshade.gui.menu;
 
 import com.nightshade.NightshadeClient;
-import com.nightshade.gui.NsScreen;
 import com.nightshade.gui.widget.NsButton;
 import com.nightshade.mixin.accessor.ChatHudAccess;
 import com.nightshade.module.interfaces.Notifications;
@@ -9,142 +8,151 @@ import com.nightshade.render.Fonts;
 import com.nightshade.render.PixelIcons;
 import com.nightshade.render.RenderUtil;
 import com.nightshade.render.Theme;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
-/** Searches the chat history (newest first); click a message to copy it to the clipboard. */
-public final class ChatSearchScreen extends com.nightshade.gui.menu.NsMenuScreen {
-    private static final int ROW_H = 13;
+public final class ChatSearchScreen extends NsMenuScreen {
+   private static final int ROW_H = 13;
+   @Nullable
+   private final Screen parent;
+   private EditBox query;
+   private List<String> results = new ArrayList<>();
+   private double scroll;
+   private final NsButton done = new NsButton("Done", NsButton.Style.SECONDARY, this::onClose);
+   private int panelX;
+   private int panelY;
+   private int panelW;
+   private int panelH;
+   private int listTop;
+   private int listBottom;
 
-    @Nullable
-    private final Screen parent;
-    private EditBox query;
-    private List<String> results = new ArrayList<>();
-    private double scroll;
-    private final NsButton done = new NsButton("Done", NsButton.Style.SECONDARY, this::onClose);
+   public ChatSearchScreen(@Nullable Screen parent) {
+      super(Component.literal("Chat Search"));
+      this.parent = parent;
+   }
 
-    private int panelX;
-    private int panelY;
-    private int panelW;
-    private int panelH;
-    private int listTop;
-    private int listBottom;
+   protected void init() {
+      this.layout();
+      this.query = new EditBox(this.font, this.panelX + 26, this.panelY + 33, this.panelW - 52, 14, Component.literal("Search"));
+      this.query.setBordered(false);
+      this.query.setTextColor(-1906960);
+      this.query.setHint(Component.literal("Search chat..."));
+      this.query.setResponder(text -> this.search());
+      this.addWidget(this.query);
+      this.setInitialFocus(this.query);
+      this.search();
+   }
 
-    public ChatSearchScreen(@Nullable Screen parent) {
-        super(Component.literal("Chat Search"));
-        this.parent = parent;
-    }
+   private void layout() {
+      this.panelW = Math.min(this.width - 16, 520);
+      this.panelH = Math.min(this.height - 16, 340);
+      this.panelX = (this.width - this.panelW) / 2;
+      this.panelY = (this.height - this.panelH) / 2;
+      this.listTop = this.panelY + 54;
+      this.listBottom = this.panelY + this.panelH - 30;
+   }
 
-    @Override
-    protected void init() {
-        layout();
-        query = new EditBox(font, panelX + 26, panelY + 33, panelW - 52, 14, Component.literal("Search"));
-        query.setBordered(false);
-        query.setTextColor(Theme.TEXT);
-        query.setHint(Component.literal("Search chat..."));
-        query.setResponder(text -> search());
-        addWidget(query);
-        setInitialFocus(query);
-        search();
-    }
+   private void search() {
+      String needle = this.query == null ? "" : this.query.getValue().toLowerCase(Locale.ROOT).trim();
+      this.results = new ArrayList<>();
 
-    private void layout() {
-        panelW = Math.min(width - 16, 520);
-        panelH = Math.min(height - 16, 340);
-        panelX = (width - panelW) / 2;
-        panelY = (height - panelH) / 2;
-        listTop = panelY + 54;
-        listBottom = panelY + panelH - 30;
-    }
+      for (GuiMessage line : ((ChatHudAccess)this.minecraft.gui.hud.getChat()).nightshade$getMessages()) {
+         String text = line.content().getString();
+         if (needle.isEmpty() || text.toLowerCase(Locale.ROOT).contains(needle)) {
+            this.results.add(text);
+         }
+      }
 
-    private void search() {
-        String needle = query == null ? "" : query.getValue().toLowerCase(Locale.ROOT).trim();
-        results = new ArrayList<>();
-        for (GuiMessage line : ((ChatHudAccess) minecraft.gui.hud.getChat()).nightshade$getMessages()) {
-            String text = line.content().getString();
-            if (needle.isEmpty() || text.toLowerCase(Locale.ROOT).contains(needle)) {
-                results.add(text);
-            }
-        }
-        scroll = 0;
-    }
+      this.scroll = 0.0;
+   }
 
-    @Override
-    public void onClose() {
-        minecraft.gui.setScreen(parent);
-    }
+   public void onClose() {
+      this.minecraft.gui.setScreen(this.parent);
+   }
 
+   public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+      this.layout();
+      RenderUtil.roundedRect(ctx, this.panelX, this.panelY, this.panelX + this.panelW, this.panelY + this.panelH, 8, Theme.BACKGROUND);
+      RenderUtil.roundedOutline(ctx, this.panelX, this.panelY, this.panelX + this.panelW, this.panelY + this.panelH, 8, 654311423);
+      Fonts.draw(ctx, "Chat Search", this.panelX + 14, this.panelY + 12, -1906960, false);
+      Fonts.draw(
+         ctx,
+         this.results.size() + " messages  -  click one to copy it",
+         this.panelX + 14 + Fonts.width("Chat Search") + 10,
+         this.panelY + 12,
+         Theme.TEXT_DIM,
+         false
+      );
+      RenderUtil.roundedRect(
+         ctx, this.panelX + 12, this.panelY + 29, this.panelX + this.panelW - 12, this.panelY + 46, 4, this.query.isFocused() ? Theme.SELECTED : Theme.PANEL
+      );
+      RenderUtil.roundedOutline(
+         ctx, this.panelX + 12, this.panelY + 29, this.panelX + this.panelW - 12, this.panelY + 46, 4, this.query.isFocused() ? Theme.accent() : 654311423
+      );
+      PixelIcons.search(ctx, this.panelX + 16, this.panelY + 34, Theme.TEXT_DIM);
+      this.query.extractRenderState(ctx, mouseX, mouseY, delta);
+      int maxScroll = Math.max(0, this.results.size() * 13 - (this.listBottom - this.listTop));
+      this.scroll = Math.max(0.0, Math.min((double)maxScroll, this.scroll));
+      ctx.enableScissor(this.panelX + 8, this.listTop, this.panelX + this.panelW - 8, this.listBottom);
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        layout();
-        // (the background is drawn by Screen.renderWithTooltipAndSubtitles before render(); drawing it here again doubled it)
-        RenderUtil.roundedRect(ctx, panelX, panelY, panelX + panelW, panelY + panelH, 8, Theme.BACKGROUND);
-        RenderUtil.roundedOutline(ctx, panelX, panelY, panelX + panelW, panelY + panelH, 8, Theme.BORDER);
-        Fonts.draw(ctx, "Chat Search", panelX + 14, panelY + 12, Theme.TEXT, false);
-        Fonts.draw(ctx, results.size() + " messages  -  click one to copy it", panelX + 14 + Fonts.width("Chat Search") + 10, panelY + 12, Theme.TEXT_DIM, false);
-        RenderUtil.roundedRect(ctx, panelX + 12, panelY + 29, panelX + panelW - 12, panelY + 46, 4, query.isFocused() ? Theme.SELECTED : Theme.PANEL);
-        RenderUtil.roundedOutline(ctx, panelX + 12, panelY + 29, panelX + panelW - 12, panelY + 46, 4, query.isFocused() ? Theme.accent() : Theme.BORDER);
-        PixelIcons.search(ctx, panelX + 16, panelY + 34, Theme.TEXT_DIM);
-        query.extractRenderState(ctx, mouseX, mouseY, delta);
-        int maxScroll = Math.max(0, results.size() * ROW_H - (listBottom - listTop));
-        scroll = Math.max(0, Math.min(maxScroll, scroll));
-        ctx.enableScissor(panelX + 8, listTop, panelX + panelW - 8, listBottom);
-        for (int i = 0; i < results.size(); i++) {
-            int y = listTop + i * ROW_H - (int) scroll;
-            if (y + ROW_H < listTop || y > listBottom) {
-                continue;
-            }
-            boolean hovered = mouseY >= listTop && mouseY < listBottom && RenderUtil.isHovered(mouseX, mouseY, panelX + 12, y, panelX + panelW - 12, y + ROW_H);
+      for (int i = 0; i < this.results.size(); i++) {
+         int y = this.listTop + i * 13 - (int)this.scroll;
+         if (y + 13 >= this.listTop && y <= this.listBottom) {
+            boolean hovered = mouseY >= this.listTop
+               && mouseY < this.listBottom
+               && RenderUtil.isHovered(mouseX, mouseY, this.panelX + 12, y, this.panelX + this.panelW - 12, y + 13);
             if (hovered) {
-                RenderUtil.roundedRect(ctx, panelX + 12, y, panelX + panelW - 12, y + ROW_H, 2, Theme.PANEL_HOVER);
+               RenderUtil.roundedRect(ctx, this.panelX + 12, y, this.panelX + this.panelW - 12, y + 13, 2, Theme.PANEL_HOVER);
             }
-            Fonts.draw(ctx, Fonts.trim(results.get(i), panelW - 32), panelX + 16, y + 2, hovered ? Theme.TEXT : Theme.TEXT_MUTED, false);
-        }
-        if (results.isEmpty()) {
-            Fonts.drawCentered(ctx, "No messages match", width / 2, listTop + 16, Theme.TEXT_DIM, false);
-        }
-        ctx.disableScissor();
-        done.render(ctx, panelX + panelW - 82, panelY + panelH - 24, 70, 16, mouseX, mouseY);
-        Notifications.renderIfEnabled(ctx);
-    }
 
-    @Override
-    protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
-        if (done.click(mouseX, mouseY, button)) {
-            return true;
-        }
-        if (button == 0 && mouseY >= listTop && mouseY < listBottom) {
-            int index = (int) ((mouseY - listTop + scroll) / ROW_H);
-            if (index >= 0 && index < results.size()) {
-                minecraft.keyboardHandler.setClipboard(results.get(index));
-                NightshadeClient.client().notifications().success("Chat Search", "Message copied");
-                return true;
+            Fonts.draw(ctx, Fonts.trim(this.results.get(i), this.panelW - 32), this.panelX + 16, y + 2, hovered ? -1906960 : Theme.TEXT_MUTED, false);
+         }
+      }
+
+      if (this.results.isEmpty()) {
+         Fonts.drawCentered(ctx, "No messages match", this.width / 2, this.listTop + 16, Theme.TEXT_DIM, false);
+      }
+
+      ctx.disableScissor();
+      this.done.render(ctx, this.panelX + this.panelW - 82, this.panelY + this.panelH - 24, 70, 16, mouseX, mouseY);
+      Notifications.renderIfEnabled(ctx);
+   }
+
+   @Override
+   protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
+      if (this.done.click(mouseX, mouseY, button)) {
+         return true;
+      } else {
+         if (button == 0 && mouseY >= this.listTop && mouseY < this.listBottom) {
+            int index = (int)((mouseY - this.listTop + this.scroll) / 13.0);
+            if (index >= 0 && index < this.results.size()) {
+               this.minecraft.keyboardHandler.setClipboard(this.results.get(index));
+               NightshadeClient.client().notifications().success("Chat Search", "Message copied");
+               return true;
             }
-        }
-        return false;
-    }
+         }
 
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        scroll -= verticalAmount * ROW_H * 3;
-        return true;
-    }
+         return false;
+      }
+   }
 
-    /** Test hooks. */
-    public void setQueryForTest(String text) {
-        query.setValue(text);
-    }
+   public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+      this.scroll -= verticalAmount * 13.0 * 3.0;
+      return true;
+   }
 
-    public List<String> resultsForTest() {
-        return results;
-    }
+   public void setQueryForTest(String text) {
+      this.query.setValue(text);
+   }
+
+   public List<String> resultsForTest() {
+      return this.results;
+   }
 }

@@ -8,14 +8,18 @@ import net.minecraft.client.player.LocalPlayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-@Mixin(MouseHandler.class)
+@Mixin({MouseHandler.class})
 public abstract class MouseFreelookMixin {
-    /** Target: the player.changeLookDirection(dx, dy) call in private void updateMouse(double). */
-    @WrapOperation(method = "turnPlayer",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"))
-    private void nightshade$freelook(LocalPlayer player, double dx, double dy, Operation<Void> original) {
-        if (!Freelook.consumeMouse(dx, dy)) {
-            original.call(player, dx, dy);
-        }
-    }
+   @WrapOperation(
+      method = {"method_1606"},
+      at = {@At(
+         value = "INVOKE",
+         target = "Lnet/minecraft/class_746;method_5872(DD)V"
+      )}
+   )
+   private void nightshade$freelook(LocalPlayer player, double dx, double dy, Operation<Void> original) {
+      if (!Freelook.consumeMouse(dx, dy)) {
+         original.call(new Object[]{player, dx, dy});
+      }
+   }
 }

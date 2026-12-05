@@ -1,22 +1,17 @@
 package com.nightshade.gui.mods;
 
-import com.nightshade.gui.NsScreen;
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
+import com.nightshade.gui.menu.NsMenuScreen;
 import com.nightshade.gui.widget.NsButton;
 import com.nightshade.module.interfaces.Notifications;
 import com.nightshade.render.Fonts;
 import com.nightshade.render.RenderUtil;
 import com.nightshade.render.Theme;
 import com.nightshade.util.Log;
-import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.MultiLineEditBox;
-import net.minecraft.client.gui.screens.ConfirmScreen;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.Component;
-import net.minecraft.util.Util;
-import org.lwjgl.glfw.GLFW;
-
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
@@ -24,198 +19,207 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Locale;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.MultiLineEditBox;
+import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Util;
 
-/**
- * In-game text editor for a mod's config file. JSON files are validated before saving and a {@code .bak} copy
- * of the previous version is kept next to the file.
- */
-public final class ConfigEditorScreen extends com.nightshade.gui.menu.NsMenuScreen {
-    private static final int MAX_BYTES = 512 * 1024;
+public final class ConfigEditorScreen extends NsMenuScreen {
+   private static final int MAX_BYTES = 524288;
+   private final Screen parent;
+   private final Path file;
+   private final String displayName;
+   private MultiLineEditBox editor;
+   private String original = "";
+   private String loadError;
+   private String status = "";
+   private int statusColor = Theme.TEXT_DIM;
+   private final NsButton save = new NsButton("Save", NsButton.Style.PRIMARY, this::save);
+   private final NsButton revert = new NsButton("Revert", NsButton.Style.SECONDARY, this::revert);
+   private final NsButton openExternal = new NsButton("Open externally", NsButton.Style.GHOST, this::openExternally);
+   private final NsButton back = new NsButton("Back", NsButton.Style.SECONDARY, this::onClose);
+   private int winX;
+   private int winY;
+   private int winW;
+   private int winH;
 
-    private final Screen parent;
-    private final Path file;
-    private final String displayName;
-    private MultiLineEditBox editor;
-    private String original = "";
-    private String loadError;
-    private String status = "";
-    private int statusColor = Theme.TEXT_DIM;
+   public ConfigEditorScreen(Screen parent, Path file) {
+      super(Component.literal("Edit config"));
+      this.parent = parent;
+      this.file = file;
+      this.displayName = FabricLoader.getInstance().getConfigDir().relativize(file).toString().replace('\\', '/');
 
-    private final NsButton save = new NsButton("Save", NsButton.Style.PRIMARY, this::save);
-    private final NsButton revert = new NsButton("Revert", NsButton.Style.SECONDARY, this::revert);
-    private final NsButton openExternal = new NsButton("Open externally", NsButton.Style.GHOST, this::openExternally);
-    private final NsButton back = new NsButton("Back", NsButton.Style.SECONDARY, this::onClose);
+      try {
+         if (Files.size(file) > 524288L) {
+            this.loadError = "File is larger than 512 KB - use 'Open externally'.";
+         } else {
+            this.original = Files.readString(file, StandardCharsets.UTF_8).replace("\r\n", "\n").replace("\t", "    ");
+         }
+      } catch (IOException var4) {
+         this.loadError = "Could not read file: " + var4.getMessage();
+      }
+   }
 
-    private int winX;
-    private int winY;
-    private int winW;
-    private int winH;
+   protected void init() {
+      this.layout();
+      this.editor = MultiLineEditBox.builder()
+         .setX(this.winX + 12)
+         .setY(this.winY + 34)
+         .setPlaceholder(Component.literal(""))
+         .setTextColor(-1906960)
+         .build(this.font, this.winW - 24, this.winH - 72, Component.literal(this.displayName));
+      this.editor.setCharacterLimit(524288);
+      this.editor.setValue(this.original);
+      this.editor.setValueListener(text -> {
+         this.status = this.isModified() ? "Unsaved changes" : "";
+         this.statusColor = -14249;
+      });
+      if (this.loadError == null) {
+         this.addRenderableWidget(this.editor);
+         this.setInitialFocus(this.editor);
+      }
+   }
 
-    public ConfigEditorScreen(Screen parent, Path file) {
-        super(Component.literal("Edit config"));
-        this.parent = parent;
-        this.file = file;
-        this.displayName = FabricLoader.getInstance().getConfigDir().relativize(file).toString().replace('\\', '/');
-        try {
-            if (Files.size(file) > MAX_BYTES) {
-                loadError = "File is larger than 512 KB - use 'Open externally'.";
-            } else {
-                original = Files.readString(file, StandardCharsets.UTF_8).replace("\r\n", "\n").replace("\t", "    ");
-            }
-        } catch (IOException e) {
-            loadError = "Could not read file: " + e.getMessage();
-        }
-    }
+   private void layout() {
+      this.winW = Math.min(this.width - 16, 720);
+      this.winH = Math.min(this.height - 16, 420);
+      this.winX = (this.width - this.winW) / 2;
+      this.winY = (this.height - this.winH) / 2;
+   }
 
-    @Override
-    protected void init() {
-        layout();
-        editor = MultiLineEditBox.builder().setX(winX + 12).setY(winY + 34).setPlaceholder(Component.literal("")).setTextColor(Theme.TEXT).build(font, winW - 24, winH - 72, Component.literal(displayName));
-        editor.setCharacterLimit(MAX_BYTES);
-        editor.setValue(original);
-        editor.setValueListener(text -> {
-            status = isModified() ? "Unsaved changes" : "";
-            statusColor = Theme.WARNING;
-        });
-        if (loadError == null) {
-            addRenderableWidget(editor);
-            setInitialFocus(editor);
-        }
-    }
+   private boolean isModified() {
+      return this.editor != null && !this.editor.getValue().equals(this.original);
+   }
 
-    private void layout() {
-        winW = Math.min(width - 16, 720);
-        winH = Math.min(height - 16, 420);
-        winX = (width - winW) / 2;
-        winY = (height - winH) / 2;
-    }
+   private boolean isJson() {
+      String name = this.file.getFileName().toString().toLowerCase(Locale.ROOT);
+      return name.endsWith(".json");
+   }
 
-    private boolean isModified() {
-        return editor != null && !editor.getValue().equals(original);
-    }
-
-    private boolean isJson() {
-        String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
-        return name.endsWith(".json");
-    }
-
-    private void save() {
-        if (editor == null || loadError != null) {
-            return;
-        }
-        String text = editor.getValue();
-        if (isJson()) {
+   private void save() {
+      if (this.editor != null && this.loadError == null) {
+         String text = this.editor.getValue();
+         if (this.isJson()) {
             try {
-                JsonReader reader = new JsonReader(new StringReader(text));
-                reader.setStrictness(com.google.gson.Strictness.STRICT);
-                new com.google.gson.Gson().getAdapter(com.google.gson.JsonElement.class).read(reader);
-                if (reader.peek() != com.google.gson.stream.JsonToken.END_DOCUMENT) {
-                    throw new IllegalStateException("unexpected content after the end of the document");
-                }
-            } catch (Exception e) {
-                status = "Invalid JSON: " + e.getMessage();
-                statusColor = Theme.DANGER;
-                return;
+               JsonReader reader = new JsonReader(new StringReader(text));
+               reader.setStrictness(Strictness.STRICT);
+               new Gson().getAdapter(JsonElement.class).read(reader);
+               if (reader.peek() != JsonToken.END_DOCUMENT) {
+                  throw new IllegalStateException("unexpected content after the end of the document");
+               }
+            } catch (Exception var4) {
+               this.status = "Invalid JSON: " + var4.getMessage();
+               this.statusColor = -41862;
+               return;
             }
-        }
-        try {
-            Path backup = file.resolveSibling(file.getFileName() + ".bak");
-            if (Files.exists(file)) {
-                Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
+         }
+
+         try {
+            Path backup = this.file.resolveSibling(this.file.getFileName() + ".bak");
+            if (Files.exists(this.file)) {
+               Files.copy(this.file, backup, StandardCopyOption.REPLACE_EXISTING);
             }
-            Files.writeString(file, text, StandardCharsets.UTF_8);
-            original = text;
-            status = "Saved (backup: " + backup.getFileName() + "). Some mods only reload config on restart.";
-            statusColor = Theme.SUCCESS;
-        } catch (IOException e) {
-            Log.error("Could not save " + file, e);
-            status = "Save failed: " + e.getMessage();
-            statusColor = Theme.DANGER;
-        }
-    }
 
-    private void openExternally() {
-        Util.getPlatform().openFile(file.toFile());
-    }
+            Files.writeString(this.file, text, StandardCharsets.UTF_8);
+            this.original = text;
+            this.status = "Saved (backup: " + backup.getFileName() + "). Some mods only reload config on restart.";
+            this.statusColor = -10754917;
+         } catch (IOException var3) {
+            Log.error("Could not save " + this.file, var3);
+            this.status = "Save failed: " + var3.getMessage();
+            this.statusColor = -41862;
+         }
+      }
+   }
 
-    private void revert() {
-        if (editor != null) {
-            editor.setValue(original);
-            status = "Reverted";
-            statusColor = Theme.TEXT_DIM;
-        }
-    }
+   private void openExternally() {
+      Util.getPlatform().openFile(this.file.toFile());
+   }
 
-    @Override
-    public void onClose() {
-        if (isModified()) {
-            minecraft.setScreen(new ConfirmScreen(discard -> minecraft.setScreen(discard ? parent : this),
-                    Component.literal("Discard unsaved changes?"), Component.literal(displayName)));
-            return;
-        }
-        minecraft.setScreen(parent);
-    }
+   private void revert() {
+      if (this.editor != null) {
+         this.editor.setValue(this.original);
+         this.status = "Reverted";
+         this.statusColor = Theme.TEXT_DIM;
+      }
+   }
 
+   public void onClose() {
+      if (this.isModified()) {
+         this.minecraft
+            .setScreen(
+               new ConfirmScreen(
+                  discard -> this.minecraft.setScreen((Screen)(discard ? this.parent : this)),
+                  Component.literal("Discard unsaved changes?"),
+                  Component.literal(this.displayName)
+               )
+            );
+      } else {
+         this.minecraft.setScreen(this.parent);
+      }
+   }
 
-    @Override
-    public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
-        // (the background is drawn by Screen.renderWithTooltipAndSubtitles before render(); drawing it here again doubled it)
-        RenderUtil.roundedRect(ctx, winX, winY, winX + winW, winY + winH, 8, Theme.BACKGROUND);
-        RenderUtil.roundedOutline(ctx, winX, winY, winX + winW, winY + winH, 8, Theme.BORDER);
-        Fonts.draw(ctx, "Edit config", winX + 14, winY + 10, Theme.TEXT, false);
-        Fonts.draw(ctx, Fonts.trim(displayName, winW - 120), winX + 14, winY + 21, Theme.TEXT_DIM, false);
-        String hint = isJson() ? "JSON is validated on save" : "Ctrl+S to save";
-        Fonts.draw(ctx, hint, winX + winW - 14 - Fonts.width(hint), winY + 14, Theme.TEXT_DIM, false);
-        if (loadError != null) {
-            Fonts.drawCentered(ctx, loadError, width / 2, winY + winH / 2, Theme.DANGER, false);
-        } else {
-            super.render(ctx, mouseX, mouseY, delta);
-        }
-        int fy = winY + winH - 28;
-        Fonts.draw(ctx, Fonts.trim(status, winW - 330), winX + 14, fy + 5, statusColor, false);
-        int x = winX + winW - 12;
-        for (NsButton button : new NsButton[]{back, openExternal, revert, save}) {
-            int w = Math.max(56, button.preferredWidth());
-            x -= w;
-            button.enabled(loadError == null || button == back || button == openExternal);
-            button.render(ctx, x, fy, w, 18, mouseX, mouseY);
-            x -= 6;
-        }
-        Notifications.renderIfEnabled(ctx);
-    }
+   public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+      RenderUtil.roundedRect(ctx, this.winX, this.winY, this.winX + this.winW, this.winY + this.winH, 8, Theme.BACKGROUND);
+      RenderUtil.roundedOutline(ctx, this.winX, this.winY, this.winX + this.winW, this.winY + this.winH, 8, 654311423);
+      Fonts.draw(ctx, "Edit config", this.winX + 14, this.winY + 10, -1906960, false);
+      Fonts.draw(ctx, Fonts.trim(this.displayName, this.winW - 120), this.winX + 14, this.winY + 21, Theme.TEXT_DIM, false);
+      String hint = this.isJson() ? "JSON is validated on save" : "Ctrl+S to save";
+      Fonts.draw(ctx, hint, this.winX + this.winW - 14 - Fonts.width(hint), this.winY + 14, Theme.TEXT_DIM, false);
+      if (this.loadError != null) {
+         Fonts.drawCentered(ctx, this.loadError, this.width / 2, this.winY + this.winH / 2, -41862, false);
+      } else {
+         super.render(ctx, mouseX, mouseY, delta);
+      }
 
-    @Override
-    protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
-        if (save.click(mouseX, mouseY, button) || revert.click(mouseX, mouseY, button)
-                || openExternal.click(mouseX, mouseY, button) || back.click(mouseX, mouseY, button)) {
-            return true;
-        }
-        return false;
-    }
+      int fy = this.winY + this.winH - 28;
+      Fonts.draw(ctx, Fonts.trim(this.status, this.winW - 330), this.winX + 14, fy + 5, this.statusColor, false);
+      int x = this.winX + this.winW - 12;
 
-    @Override
-    protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_S && (modifiers & GLFW.GLFW_MOD_CONTROL) != 0) {
-            save();
-            return true;
-        }
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-            onClose();
-            return true;
-        }
-        return false;
-    }
+      for (NsButton button : new NsButton[]{this.back, this.openExternal, this.revert, this.save}) {
+         int w = Math.max(56, button.preferredWidth());
+         x -= w;
+         button.enabled(this.loadError == null || button == this.back || button == this.openExternal);
+         button.render(ctx, x, fy, w, 18, mouseX, mouseY);
+         x -= 6;
+      }
 
-    /** Test hooks. */
-    public void setTextForTest(String text) {
-        editor.setValue(text);
-    }
+      Notifications.renderIfEnabled(ctx);
+   }
 
-    public void saveForTest() {
-        save();
-    }
+   @Override
+   protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
+      return this.save.click(mouseX, mouseY, button)
+         || this.revert.click(mouseX, mouseY, button)
+         || this.openExternal.click(mouseX, mouseY, button)
+         || this.back.click(mouseX, mouseY, button);
+   }
 
-    public String statusForTest() {
-        return status;
-    }
+   @Override
+   protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
+      if (keyCode == 83 && (modifiers & 2) != 0) {
+         this.save();
+         return true;
+      } else if (keyCode == 256) {
+         this.onClose();
+         return true;
+      } else {
+         return false;
+      }
+   }
+
+   public void setTextForTest(String text) {
+      this.editor.setValue(text);
+   }
+
+   public void saveForTest() {
+      this.save();
+   }
+
+   public String statusForTest() {
+      return this.status;
+   }
 }

@@ -9,66 +9,63 @@ import com.nightshade.render.Fonts;
 import com.nightshade.render.Theme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-/**
- * Counts consecutive hits that landed without you taking damage. A hit counts when the server confirms you damaged
- * the target; taking damage or a pause (3 seconds by default) resets the combo.
- */
 public final class ComboCounterHud extends HudModule {
-    private final NumberSetting timeout = add(new NumberSetting("Reset After", "Seconds without a hit before the combo resets", 3, 1, 10, 0.5, "s"));
-    private int combo;
-    private long lastHitMillis;
-    private int lastHurtTime;
+   private final NumberSetting timeout = this.add(new NumberSetting("Reset After", "Seconds without a hit before the combo resets", 3.0, 1.0, 10.0, 0.5, "s"));
+   private int combo;
+   private long lastHitMillis;
+   private int lastHurtTime;
 
-    public ComboCounterHud() {
-        super("Combo Counter", "Counts consecutive hits without taking damage", ModuleCategory.HUD, 0.5, 0.62);
-        listen(HitLandedEvent.class, event -> {
-            combo++;
-            lastHitMillis = System.currentTimeMillis();
-        });
-        listen(TickEvent.Post.class, event -> tick());
-    }
+   public ComboCounterHud() {
+      super("Combo Counter", "Counts consecutive hits without taking damage", ModuleCategory.HUD, 0.5, 0.62);
+      this.listen(HitLandedEvent.class, event -> {
+         this.combo++;
+         this.lastHitMillis = System.currentTimeMillis();
+      });
+      this.listen(TickEvent.Post.class, event -> this.tick());
+   }
 
-    private void tick() {
-        if (mc.player == null) {
-            combo = 0;
-            return;
-        }
-        int hurt = mc.player.hurtTime;
-        if (hurt > lastHurtTime && hurt > 0) {
-            combo = 0; // we took damage
-        }
-        lastHurtTime = hurt;
-        if (combo > 0 && System.currentTimeMillis() - lastHitMillis > timeout.get() * 1000.0) {
-            combo = 0;
-        }
-    }
+   private void tick() {
+      if (mc.player == null) {
+         this.combo = 0;
+      } else {
+         int hurt = mc.player.hurtTime;
+         if (hurt > this.lastHurtTime && hurt > 0) {
+            this.combo = 0;
+         }
 
-    @Override
-    protected void onDisable() {
-        combo = 0;
-    }
+         this.lastHurtTime = hurt;
+         if (this.combo > 0 && System.currentTimeMillis() - this.lastHitMillis > this.timeout.get() * 1000.0) {
+            this.combo = 0;
+         }
+      }
+   }
 
-    public int combo() {
-        return combo;
-    }
+   @Override
+   protected void onDisable() {
+      this.combo = 0;
+   }
 
-    @Override
-    public int getWidth() {
-        return Fonts.width(text()) + 8;
-    }
+   public int combo() {
+      return this.combo;
+   }
 
-    private String text() {
-        return combo == 0 ? "No combo" : combo + " Combo";
-    }
+   @Override
+   public int getWidth() {
+      return Fonts.width(this.text()) + 8;
+   }
 
-    @Override
-    public int getHeight() {
-        return Fonts.height() + 6;
-    }
+   private String text() {
+      return this.combo == 0 ? "No combo" : this.combo + " Combo";
+   }
 
-    @Override
-    protected void renderElement(GuiGraphicsExtractor context, float tickDelta, boolean preview) {
-        drawBackground(context, getWidth(), getHeight());
-        Fonts.draw(context, text(), 4, 4, combo >= 3 ? Theme.accentLight() : textColor.argb(), shadow());
-    }
+   @Override
+   public int getHeight() {
+      return Fonts.height() + 6;
+   }
+
+   @Override
+   protected void renderElement(GuiGraphicsExtractor context, float tickDelta, boolean preview) {
+      this.drawBackground(context, this.getWidth(), this.getHeight());
+      Fonts.draw(context, this.text(), 4, 4, this.combo >= 3 ? Theme.accentLight() : this.textColor.argb(), this.shadow());
+   }
 }

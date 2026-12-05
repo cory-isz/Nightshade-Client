@@ -2,16 +2,13 @@ package com.nightshade.media;
 
 import org.jetbrains.annotations.Nullable;
 
-/** Reads and controls the music player through the operating system. Called from a background thread. */
 public interface MediaSource extends AutoCloseable {
-    /** The current track, or null when nothing is playing or no player is open. */
-    @Nullable
-    MediaInfo poll(boolean spotifyOnly) throws Exception;
+   @Nullable
+   MediaInfo poll(boolean var1) throws Exception;
 
-    /** "playpause", "next" or "previous". */
-    void control(String command) throws Exception;
+   void control(String var1) throws Exception;
 
-    @Override
-    default void close() {
-    }
+   @Override
+   default void close() {
+   }
 }

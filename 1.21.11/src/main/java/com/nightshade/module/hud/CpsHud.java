@@ -9,73 +9,75 @@ import com.nightshade.module.setting.ModeSetting;
 import com.nightshade.render.Fonts;
 import net.minecraft.client.gui.GuiGraphics;
 
-/** Left/right clicks per second over a rolling one-second window. */
 public final class CpsHud extends HudModule {
-    private final BooleanSetting showLeft = add(new BooleanSetting("Show Left", "Show left-click CPS", true));
-    private final BooleanSetting showRight = add(new BooleanSetting("Show Right", "Show right-click CPS", true));
-    private final ModeSetting format = add(new ModeSetting("Format", "Display format", "Labeled", "Labeled", "Compact"));
-    private final ColorSetting labelColor = add(new ColorSetting("Label Color", "Colour of the CPS label", 0xFFB794FF));
+   private final BooleanSetting showLeft = this.add(new BooleanSetting("Show Left", "Show left-click CPS", true));
+   private final BooleanSetting showRight = this.add(new BooleanSetting("Show Right", "Show right-click CPS", true));
+   private final ModeSetting format = this.add(new ModeSetting("Format", "Display format", "Labeled", "Labeled", "Compact"));
+   private final ColorSetting labelColor = this.add(new ColorSetting("Label Color", "Colour of the CPS label", -4745985));
+   private int left = -1;
+   private int right = -1;
+   private String label = "CPS ";
+   private String value = "";
+   private int width = 40;
+   private String lastKey = "";
 
-    private int left = -1;
-    private int right = -1;
-    private String label = "CPS ";
-    private String value = "";
-    private int width = 40;
-    private String lastKey = "";
+   public CpsHud() {
+      super("CPS Counter", "Shows left and right clicks per second", ModuleCategory.HUD, 0.0, 0.145);
+      this.enabledByDefault();
+   }
 
-    public CpsHud() {
-        super("CPS Counter", "Shows left and right clicks per second", ModuleCategory.HUD, 0.0, 0.145);
-        enabledByDefault();
-    }
+   @Override
+   protected void refresh() {
+      int newLeft = NightshadeClient.client().cps().leftCps();
+      int newRight = NightshadeClient.client().cps().rightCps();
+      String key = this.format.get() + this.showLeft.get() + this.showRight.get();
+      if (newLeft != this.left || newRight != this.right || !key.equals(this.lastKey)) {
+         this.left = newLeft;
+         this.right = newRight;
+         this.lastKey = key;
+         StringBuilder builder = new StringBuilder();
+         if (this.showLeft.get()) {
+            builder.append(this.left);
+         }
 
-    @Override
-    protected void refresh() {
-        int newLeft = NightshadeClient.client().cps().leftCps();
-        int newRight = NightshadeClient.client().cps().rightCps();
-        String key = format.get() + showLeft.get() + showRight.get();
-        if (newLeft == left && newRight == right && key.equals(lastKey)) {
-            return;
-        }
-        left = newLeft;
-        right = newRight;
-        lastKey = key;
-        StringBuilder builder = new StringBuilder();
-        if (showLeft.get()) {
-            builder.append(left);
-        }
-        if (showLeft.get() && showRight.get()) {
+         if (this.showLeft.get() && this.showRight.get()) {
             builder.append(" | ");
-        }
-        if (showRight.get()) {
-            builder.append(right);
-        }
-        if (format.is("Compact")) {
-            label = "";
+         }
+
+         if (this.showRight.get()) {
+            builder.append(this.right);
+         }
+
+         if (this.format.is("Compact")) {
+            this.label = "";
             builder.append(" CPS");
-        } else {
-            label = "CPS ";
-        }
-        value = builder.toString();
-        width = Fonts.width(label) + Fonts.width(value) + 8;
-    }
+         } else {
+            this.label = "CPS ";
+         }
 
-    @Override
-    public int getWidth() {
-        return width;
-    }
+         this.value = builder.toString();
+         this.width = Fonts.width(this.label) + Fonts.width(this.value) + 8;
+      }
+   }
 
-    @Override
-    public int getHeight() {
-        return Fonts.height() + 6;
-    }
+   @Override
+   public int getWidth() {
+      return this.width;
+   }
 
-    @Override
-    protected void renderElement(GuiGraphics context, float tickDelta, boolean preview) {
-        drawBackground(context, getWidth(), getHeight());
-        int x = 4;
-        if (!label.isEmpty()) {
-            x = Fonts.draw(context, label, x, 4, labelColor.argb(), shadow()) - 1;
-        }
-        Fonts.draw(context, value, x, 4, textColor.argb(), shadow());
-    }
+   @Override
+   public int getHeight() {
+      return Fonts.height() + 6;
+   }
+
+   @Override
+   protected void renderElement(GuiGraphics context, float tickDelta, boolean preview) {
+      this.drawBackground(context, this.getWidth(), this.getHeight());
+      int x = 4;
+      if (!this.label.isEmpty()) {
+         x = Fonts.draw(context, this.label, x, 4, this.labelColor.argb(), this.shadow()) - 1;
+      }
+
+      Fonts.draw(context, this.value, x, 4, this.textColor.argb(), this.shadow());
+   }
 }

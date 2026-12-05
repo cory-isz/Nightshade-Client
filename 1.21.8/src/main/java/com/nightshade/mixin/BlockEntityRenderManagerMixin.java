@@ -12,17 +12,19 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(BlockEntityRenderDispatcher.class)
+@Mixin({BlockEntityRenderDispatcher.class})
 public abstract class BlockEntityRenderManagerMixin {
-    @Shadow
-    public Camera camera;
+   @Shadow
+   public Camera field_4344;
 
-    /** Target: public void render(BlockEntity, float, PoseStack, MultiBufferSource) - skips culled block entities this frame. */
-    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
-    private <E extends BlockEntity> void nightshade$cull(E blockEntity, float tickProgress, PoseStack poseStack, MultiBufferSource buffers,
-            CallbackInfo ci) {
-        if (camera != null && BlockEntityCulling.shouldSkip(blockEntity, camera.getPosition())) {
-            ci.cancel();
-        }
-    }
+   @Inject(
+      method = {"method_3555"},
+      at = {@At("HEAD")},
+      cancellable = true
+   )
+   private <E extends BlockEntity> void nightshade$cull(E blockEntity, float tickProgress, PoseStack poseStack, MultiBufferSource buffers, CallbackInfo ci) {
+      if (this.field_4344 != null && BlockEntityCulling.shouldSkip(blockEntity, this.field_4344.getPosition())) {
+         ci.cancel();
+      }
+   }
 }

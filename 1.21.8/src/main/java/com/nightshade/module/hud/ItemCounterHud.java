@@ -10,115 +10,118 @@ import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-/** Counts important items across the whole inventory (arrows, potions, pearls, totems, golden apples...). */
 public final class ItemCounterHud extends HudModule {
-    /** The icon stack is created lazily: 26.x forbids building ItemStacks before item components are bound. */
-    private static final class Counter {
-        private final BooleanSetting enabled;
-        private final Item item;
-        private final Predicate<ItemStack> matches;
-        private ItemStack icon;
+   private final List<ItemCounterHud.Counter> counters = new ArrayList<>();
+   private final List<ItemStack> icons = new ArrayList<>();
+   private final List<String> counts = new ArrayList<>();
+   private final BooleanSetting hideZero = this.add(new BooleanSetting("Hide Empty", "Hide items you have none of", false));
 
-        Counter(BooleanSetting enabled, Item item, Predicate<ItemStack> matches) {
-            this.enabled = enabled;
-            this.item = item;
-            this.matches = matches;
-        }
+   public ItemCounterHud() {
+      super("Item Counter", "Counts arrows, potions, pearls and more in your inventory", ModuleCategory.HUD, 0.99, 0.82);
+      this.counter("Arrows", Items.ARROW, s -> s.is(Items.ARROW) || s.is(Items.SPECTRAL_ARROW) || s.is(Items.TIPPED_ARROW), true);
+      this.counter("Potions", Items.SPLASH_POTION, s -> s.is(Items.POTION) || s.is(Items.SPLASH_POTION) || s.is(Items.LINGERING_POTION), true);
+      this.counter("Ender Pearls", Items.ENDER_PEARL, s -> s.is(Items.ENDER_PEARL), true);
+      this.counter("Totems", Items.TOTEM_OF_UNDYING, s -> s.is(Items.TOTEM_OF_UNDYING), true);
+      this.counter("Golden Apples", Items.GOLDEN_APPLE, s -> s.is(Items.GOLDEN_APPLE) || s.is(Items.ENCHANTED_GOLDEN_APPLE), true);
+      this.counter("Food", Items.COOKED_BEEF, s -> s.get(DataComponents.FOOD) != null, false);
+      this.counter("Blocks", Items.COBBLESTONE, s -> s.getItem() instanceof BlockItem, false);
+   }
 
-        BooleanSetting enabled() {
-            return enabled;
-        }
+   private void counter(String name, Item icon, Predicate<ItemStack> predicate, boolean defaultOn) {
+      BooleanSetting setting = this.add(new BooleanSetting(name, "Count " + name.toLowerCase(), defaultOn));
+      this.counters.add(new ItemCounterHud.Counter(setting, icon, predicate));
+   }
 
-        Predicate<ItemStack> matches() {
-            return matches;
-        }
+   @Override
+   protected void refresh() {
+      this.icons.clear();
+      this.counts.clear();
+      if (mc.player != null) {
+         Inventory inventory = mc.player.getInventory();
 
-        ItemStack icon() {
-            if (icon == null) {
-                icon = new ItemStack(item);
+         for (ItemCounterHud.Counter counter : this.counters) {
+            if (counter.enabled().get()) {
+               int total = 0;
+
+               for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+                  ItemStack stack = inventory.getItem(slot);
+                  if (!stack.isEmpty() && counter.matches().test(stack)) {
+                     total += stack.getCount();
+                  }
+               }
+
+               if (total != 0 || !this.hideZero.get()) {
+                  this.icons.add(counter.icon());
+                  this.counts.add(Integer.toString(total));
+               }
             }
-            return icon;
-        }
-    }
+         }
+      }
+   }
 
-    private final List<Counter> counters = new ArrayList<>();
-    private final List<ItemStack> icons = new ArrayList<>();
-    private final List<String> counts = new ArrayList<>();
-    private final BooleanSetting hideZero = add(new BooleanSetting("Hide Empty", "Hide items you have none of", false));
+   @Override
+   public int getWidth() {
+      int max = 0;
 
-    public ItemCounterHud() {
-        super("Item Counter", "Counts arrows, potions, pearls and more in your inventory", ModuleCategory.HUD, 0.99, 0.82);
-        counter("Arrows", Items.ARROW, s -> s.is(Items.ARROW) || s.is(Items.SPECTRAL_ARROW) || s.is(Items.TIPPED_ARROW), true);
-        counter("Potions", Items.SPLASH_POTION, s -> s.is(Items.POTION) || s.is(Items.SPLASH_POTION) || s.is(Items.LINGERING_POTION), true);
-        counter("Ender Pearls", Items.ENDER_PEARL, s -> s.is(Items.ENDER_PEARL), true);
-        counter("Totems", Items.TOTEM_OF_UNDYING, s -> s.is(Items.TOTEM_OF_UNDYING), true);
-        counter("Golden Apples", Items.GOLDEN_APPLE, s -> s.is(Items.GOLDEN_APPLE) || s.is(Items.ENCHANTED_GOLDEN_APPLE), true);
-        counter("Food", Items.COOKED_BEEF, s -> s.get(DataComponents.FOOD) != null, false);
-        counter("Blocks", Items.COBBLESTONE, s -> s.getItem() instanceof net.minecraft.world.item.BlockItem, false);
-    }
+      for (String count : this.counts) {
+         max = Math.max(max, Fonts.width(count));
+      }
 
-    private void counter(String name, Item icon, Predicate<ItemStack> predicate, boolean defaultOn) {
-        BooleanSetting setting = add(new BooleanSetting(name, "Count " + name.toLowerCase(), defaultOn));
-        counters.add(new Counter(setting, icon, predicate));
-    }
+      return 24 + Math.max(10, max) + 4;
+   }
 
-    @Override
-    protected void refresh() {
-        icons.clear();
-        counts.clear();
-        if (mc.player == null) {
-            return;
-        }
-        var inventory = mc.player.getInventory();
-        for (Counter counter : counters) {
-            if (!counter.enabled().get()) {
-                continue;
-            }
-            int total = 0;
-            for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-                ItemStack stack = inventory.getItem(slot);
-                if (!stack.isEmpty() && counter.matches().test(stack)) {
-                    total += stack.getCount();
-                }
-            }
-            if (total == 0 && hideZero.get()) {
-                continue;
-            }
-            icons.add(counter.icon());
-            counts.add(Integer.toString(total));
-        }
-    }
+   @Override
+   public int getHeight() {
+      return Math.max(1, this.icons.size()) * 18 + 2;
+   }
 
-    @Override
-    public int getWidth() {
-        int max = 0;
-        for (String count : counts) {
-            max = Math.max(max, Fonts.width(count));
-        }
-        return 24 + Math.max(10, max) + 4;
-    }
-
-    @Override
-    public int getHeight() {
-        return Math.max(1, icons.size()) * 18 + 2;
-    }
-
-    @Override
-    protected void renderElement(GuiGraphics context, float tickDelta, boolean preview) {
-        drawBackground(context, getWidth(), getHeight());
-        if (icons.isEmpty()) {
-            Fonts.draw(context, "-", 6, 6, Theme.TEXT_DIM, shadow());
-            return;
-        }
-        for (int i = 0; i < icons.size(); i++) {
+   @Override
+   protected void renderElement(GuiGraphics context, float tickDelta, boolean preview) {
+      this.drawBackground(context, this.getWidth(), this.getHeight());
+      if (this.icons.isEmpty()) {
+         Fonts.draw(context, "-", 6, 6, Theme.TEXT_DIM, this.shadow());
+      } else {
+         for (int i = 0; i < this.icons.size(); i++) {
             int y = 1 + i * 18;
-            context.renderItem(icons.get(i), 3, y);
-            int color = counts.get(i).equals("0") ? Theme.DANGER : textColor.argb();
-            Fonts.draw(context, counts.get(i), 23, y + 5, color, shadow());
-        }
-    }
+            context.renderItem(this.icons.get(i), 3, y);
+            int color = this.counts.get(i).equals("0") ? -41862 : this.textColor.argb();
+            Fonts.draw(context, this.counts.get(i), 23, y + 5, color, this.shadow());
+         }
+      }
+   }
+
+   private static final class Counter {
+      private final BooleanSetting enabled;
+      private final Item item;
+      private final Predicate<ItemStack> matches;
+      private ItemStack icon;
+
+      Counter(BooleanSetting enabled, Item item, Predicate<ItemStack> matches) {
+         this.enabled = enabled;
+         this.item = item;
+         this.matches = matches;
+      }
+
+      BooleanSetting enabled() {
+         return this.enabled;
+      }
+
+      Predicate<ItemStack> matches() {
+         return this.matches;
+      }
+
+      ItemStack icon() {
+         if (this.icon == null) {
+            this.icon = new ItemStack(this.item);
+         }
+
+         return this.icon;
+      }
+   }
 }

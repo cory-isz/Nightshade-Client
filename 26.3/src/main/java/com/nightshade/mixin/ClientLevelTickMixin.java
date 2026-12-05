@@ -8,15 +8,18 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(ClientLevel.class)
+@Mixin({ClientLevel.class})
 public abstract class ClientLevelTickMixin {
-    /** Target: public void tickNonPassenger(Entity) - Entity Culling's Tick Culling skips updates of entities you cannot see. */
-    @Inject(method = "tickNonPassenger", at = @At("HEAD"), cancellable = true)
-    private void nightshade$tickCulling(Entity entity, CallbackInfo ci) {
-        if (EntityCulling.skipTick(entity)) {
-            entity.setOldPosAndRot(); // no interpolation jitter when it becomes visible again
-            entity.tickCount++;
-            ci.cancel();
-        }
-    }
+   @Inject(
+      method = {"tickNonPassenger"},
+      at = {@At("HEAD")},
+      cancellable = true
+   )
+   private void nightshade$tickCulling(Entity entity, CallbackInfo ci) {
+      if (EntityCulling.skipTick(entity)) {
+         entity.setOldPosAndRot();
+         entity.tickCount++;
+         ci.cancel();
+      }
+   }
 }

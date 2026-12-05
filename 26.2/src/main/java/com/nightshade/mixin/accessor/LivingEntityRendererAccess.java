@@ -5,8 +5,8 @@ import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
-@Mixin(LivingEntityRenderer.class)
+@Mixin({LivingEntityRenderer.class})
 public interface LivingEntityRendererAccess {
-    @Invoker("addLayer")
-    boolean nightshade$addLayer(RenderLayer<?, ?> layer);
+   @Invoker("addLayer")
+   boolean nightshade$addLayer(RenderLayer<?, ?> var1);
 }

@@ -10,410 +10,414 @@ import com.nightshade.render.Fonts;
 import com.nightshade.render.Fx;
 import com.nightshade.render.RenderUtil;
 import com.nightshade.render.Theme;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Map.Entry;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.Map;
-
-/**
- * Crosshair Editor: draw a pixel crosshair on a 15x15 canvas (left click draws, right click erases), start from a
- * preset, mirror while drawing, and share it as a code. A live preview shows it at real size on three backgrounds.
- */
 public final class CrosshairEditorScreen extends NsMenuScreen {
-    private static final String[] MIRRORS = {"Off", "Left / Right", "All 4 Sides"};
-    private static final int[] SWATCHES = {0xFFFFFFFF, 0xFF000000, 0xFFFF5C7A, 0xFF5BE49B, 0xFF4FD8FF, 0xFFFFE35C, 0xFFB794FF, 0xFFFF8AD8};
-    private static final int[][] BACKDROPS = {{0xFF7FB4E6, 0xFFC4DDF2}, {0xFF5D8A36, 0xFF34521F}, {0xFF1A1A24, 0xFF0B0B10}};
+   private static final String[] MIRRORS = new String[]{"Off", "Left / Right", "All 4 Sides"};
+   private static final int[] SWATCHES = new int[]{-1, -16777216, -41862, -10754917, -11544321, -7332, -4745985, -29992};
+   private static final int[][] BACKDROPS = new int[][]{{-8407834, -3875342}, {-10646986, -13348321}, {-15066588, -16053488}};
+   @Nullable
+   private final Screen parent;
+   private CrosshairPattern pattern;
+   private final Deque<CrosshairPattern> undo = new ArrayDeque<>();
+   private int mirror = 1;
+   private boolean painting;
+   private boolean paintValue;
+   private String status = "";
+   private long statusUntil;
+   private final NsButton mirrorButton = new NsButton("", NsButton.Style.SECONDARY, () -> this.mirror = (this.mirror + 1) % MIRRORS.length);
+   private final NsButton clear = new NsButton("Clear", NsButton.Style.SECONDARY, () -> this.apply(CrosshairPattern.empty()));
+   private final NsButton invert = new NsButton("Invert", NsButton.Style.SECONDARY, () -> this.apply(this.pattern.inverted()));
+   private final NsButton undoButton = new NsButton("Undo", NsButton.Style.SECONDARY, this::undo);
+   private final NsButton outlineButton = new NsButton("", NsButton.Style.SECONDARY, this::toggleOutline);
+   private final NsButton smaller = new NsButton("-", NsButton.Style.SECONDARY, () -> this.changePixel(-1));
+   private final NsButton bigger = new NsButton("+", NsButton.Style.SECONDARY, () -> this.changePixel(1));
+   private final NsButton copy = new NsButton("Copy Code", NsButton.Style.SECONDARY, this::copyCode);
+   private final NsButton paste = new NsButton("Paste Code", NsButton.Style.SECONDARY, this::pasteCode);
+   private final NsButton done = new NsButton("Done", NsButton.Style.PRIMARY, this::onClose);
+   private int canvasX;
+   private int canvasY;
+   private int cell;
+   private final int[][] presetRects = new int[CrosshairPattern.PRESETS.size()][4];
+   private final int[][] swatchRects = new int[SWATCHES.length][4];
 
-    @Nullable
-    private final Screen parent;
-    private CrosshairPattern pattern;
-    private final Deque<CrosshairPattern> undo = new ArrayDeque<>();
-    private int mirror = 1;
-    private boolean painting;
-    private boolean paintValue;
-    private String status = "";
-    private long statusUntil;
+   public CrosshairEditorScreen(@Nullable Screen parent) {
+      super(Component.literal("Crosshair Editor"));
+      this.parent = parent;
+      CustomCrosshair module = module();
+      this.pattern = module == null ? CrosshairPattern.preset("Gap Cross") : module.pattern();
+   }
 
-    private final NsButton mirrorButton = new NsButton("", NsButton.Style.SECONDARY, () -> mirror = (mirror + 1) % MIRRORS.length);
-    private final NsButton clear = new NsButton("Clear", NsButton.Style.SECONDARY, () -> apply(CrosshairPattern.empty()));
-    private final NsButton invert = new NsButton("Invert", NsButton.Style.SECONDARY, () -> apply(pattern.inverted()));
-    private final NsButton undoButton = new NsButton("Undo", NsButton.Style.SECONDARY, this::undo);
-    private final NsButton outlineButton = new NsButton("", NsButton.Style.SECONDARY, this::toggleOutline);
-    private final NsButton smaller = new NsButton("-", NsButton.Style.SECONDARY, () -> changePixel(-1));
-    private final NsButton bigger = new NsButton("+", NsButton.Style.SECONDARY, () -> changePixel(1));
-    private final NsButton copy = new NsButton("Copy Code", NsButton.Style.SECONDARY, this::copyCode);
-    private final NsButton paste = new NsButton("Paste Code", NsButton.Style.SECONDARY, this::pasteCode);
-    private final NsButton done = new NsButton("Done", NsButton.Style.PRIMARY, this::onClose);
+   @Nullable
+   private static CustomCrosshair module() {
+      return NightshadeClient.client().modules().get(CustomCrosshair.class);
+   }
 
-    // layout from the last frame, for hit-testing
-    private int canvasX, canvasY, cell;
-    private final int[][] presetRects = new int[CrosshairPattern.PRESETS.size()][4];
-    private final int[][] swatchRects = new int[SWATCHES.length][4];
+   private void apply(CrosshairPattern next) {
+      if (!next.equals(this.pattern)) {
+         this.pushUndo();
+         this.commit(next);
+      }
+   }
 
-    public CrosshairEditorScreen(@Nullable Screen parent) {
-        super(Component.literal("Crosshair Editor"));
-        this.parent = parent;
-        CustomCrosshair module = module();
-        pattern = module == null ? CrosshairPattern.preset("Gap Cross") : module.pattern();
-    }
+   private void pushUndo() {
+      this.undo.push(this.pattern.copy());
 
-    @Nullable
-    private static CustomCrosshair module() {
-        return NightshadeClient.client().modules().get(CustomCrosshair.class);
-    }
+      while (this.undo.size() > 64) {
+         this.undo.removeLast();
+      }
+   }
 
-    // ------------------------------------------------------------------ editing
+   private void commit(CrosshairPattern next) {
+      this.pattern = next;
+      CustomCrosshair module = module();
+      if (module != null) {
+         if (!module.isEnabled()) {
+            NightshadeClient.client().modules().setEnabled(module, true);
+         }
 
-    /** Replaces the pattern (with undo) and saves it to Custom Crosshair, switching it to the Custom style. */
-    private void apply(CrosshairPattern next) {
-        if (next.equals(pattern)) {
-            return;
-        }
-        pushUndo();
-        commit(next);
-    }
+         module.setPattern(next);
+      }
+   }
 
-    private void pushUndo() {
-        undo.push(pattern.copy());
-        while (undo.size() > 64) {
-            undo.removeLast();
-        }
-    }
+   private void undo() {
+      if (!this.undo.isEmpty()) {
+         this.commit(this.undo.pop());
+      }
+   }
 
-    private void commit(CrosshairPattern next) {
-        pattern = next;
-        CustomCrosshair module = module();
-        if (module != null) {
-            if (!module.isEnabled()) {
-                NightshadeClient.client().modules().setEnabled(module, true);
-            }
-            module.setPattern(next);
-        }
-    }
+   private void paint(int gx, int gy) {
+      CrosshairPattern next = this.pattern.copy();
+      int mx = 14 - gx;
+      int my = 14 - gy;
+      next.set(gx, gy, this.paintValue);
+      if (this.mirror >= 1) {
+         next.set(mx, gy, this.paintValue);
+      }
 
-    private void undo() {
-        if (!undo.isEmpty()) {
-            commit(undo.pop());
-        }
-    }
+      if (this.mirror >= 2) {
+         next.set(gx, my, this.paintValue);
+         next.set(mx, my, this.paintValue);
+      }
 
-    private void paint(int gx, int gy) {
-        CrosshairPattern next = pattern.copy();
-        int mx = CrosshairPattern.SIZE - 1 - gx;
-        int my = CrosshairPattern.SIZE - 1 - gy;
-        next.set(gx, gy, paintValue);
-        if (mirror >= 1) {
-            next.set(mx, gy, paintValue);
-        }
-        if (mirror >= 2) {
-            next.set(gx, my, paintValue);
-            next.set(mx, my, paintValue);
-        }
-        if (!next.equals(pattern)) {
-            commit(next);
-        }
-    }
+      if (!next.equals(this.pattern)) {
+         this.commit(next);
+      }
+   }
 
-    private void toggleOutline() {
-        CustomCrosshair module = module();
-        if (module != null) {
-            module.outlineSetting().toggle();
-        }
-    }
+   private void toggleOutline() {
+      CustomCrosshair module = module();
+      if (module != null) {
+         module.outlineSetting().toggle();
+      }
+   }
 
-    private void changePixel(int delta) {
-        CustomCrosshair module = module();
-        if (module != null) {
-            module.pixelSizeSetting().set((double) Math.max(1, Math.min(6, module.pixelSizeSetting().intValue() + delta)));
-        }
-    }
+   private void changePixel(int delta) {
+      CustomCrosshair module = module();
+      if (module != null) {
+         module.pixelSizeSetting().set((double)Math.max(1, Math.min(6, module.pixelSizeSetting().intValue() + delta)));
+      }
+   }
 
-    private void copyCode() {
-        CustomCrosshair module = module();
-        int color = module == null ? 0xFFFFFFFF : module.colorSetting().get();
-        boolean outline = module != null && module.outlineSetting().get();
-        minecraft.keyboardHandler.setClipboard(pattern.toCode(color, outline));
-        flash("Code copied - share it with your friends");
-    }
+   private void copyCode() {
+      CustomCrosshair module = module();
+      int color = module == null ? -1 : module.colorSetting().get();
+      boolean outline = module != null && module.outlineSetting().get();
+      this.minecraft.keyboardHandler.setClipboard(this.pattern.toCode(color, outline));
+      this.flash("Code copied - share it with your friends");
+   }
 
-    private void pasteCode() {
-        CrosshairPattern.Code code = CrosshairPattern.parseCode(minecraft.keyboardHandler.getClipboard());
-        if (code == null) {
-            flash("Your clipboard doesn't hold a crosshair code");
-            return;
-        }
-        apply(code.pattern());
-        CustomCrosshair module = module();
-        if (module != null) {
+   private void pasteCode() {
+      CrosshairPattern.Code code = CrosshairPattern.parseCode(this.minecraft.keyboardHandler.getClipboard());
+      if (code == null) {
+         this.flash("Your clipboard doesn't hold a crosshair code");
+      } else {
+         this.apply(code.pattern());
+         CustomCrosshair module = module();
+         if (module != null) {
             module.colorSetting().set(code.argb());
             module.outlineSetting().set(code.outline());
-        }
-        flash("Crosshair pasted");
-    }
+         }
 
-    private void flash(String message) {
-        status = message;
-        statusUntil = System.currentTimeMillis() + 2500;
-    }
+         this.flash("Crosshair pasted");
+      }
+   }
 
-    // ------------------------------------------------------------------ drawing
+   private void flash(String message) {
+      this.status = message;
+      this.statusUntil = System.currentTimeMillis() + 2500L;
+   }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        CustomCrosshair module = module();
-        int color = module == null ? 0xFFFFFFFF : module.colorSetting().argb();
-        boolean outline = module != null && module.outlineSetting().get();
-        int outlineColor = module == null ? 0xC0000000 : module.outlineColorSetting().argb();
-        int pixel = module == null ? 2 : module.pixelSizeSetting().intValue();
+   public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+      CustomCrosshair module = module();
+      int color = module == null ? -1 : module.colorSetting().argb();
+      boolean outline = module != null && module.outlineSetting().get();
+      int outlineColor = module == null ? -1073741824 : module.outlineColorSetting().argb();
+      int pixel = module == null ? 2 : module.pixelSizeSetting().intValue();
+      int w = Math.min(this.width - 24, 580);
+      int h = Math.min(this.height - 24, 330);
+      int px1 = (this.width - w) / 2;
+      int py1 = (this.height - h) / 2;
+      int px2 = px1 + w;
+      int py2 = py1 + h;
+      Fx.shadow(ctx, px1, py1 + 3, px2, py2 + 3, 12, -1610612736);
+      RenderUtil.roundedRect(ctx, px1, py1, px2, py2, 8, ColorUtil.withAlpha(Theme.BACKGROUND, 216));
+      RenderUtil.roundedOutline(ctx, px1, py1, px2, py2, 8, 654311423);
+      int mid = (px1 + px2) / 2;
+      RenderUtil.horizontalGradient(ctx, px1 + 8, py1, mid, py1 + 1, 0, ColorUtil.withAlpha(Theme.accentLight(), 176));
+      RenderUtil.horizontalGradient(ctx, mid, py1, px2 - 8, py1 + 1, ColorUtil.withAlpha(Theme.accentLight(), 176), 0);
+      Fonts.draw(ctx, "Crosshair Editor", px1 + 14, py1 + 11, -1906960, false);
+      Fonts.draw(ctx, "Left click draws, right click erases. Arrow keys move it, Ctrl+Z undoes.", px1 + 14, py1 + 22, Theme.TEXT_DIM, false);
+      int side = Math.min(h - 96, 210);
+      this.cell = Math.max(6, side / 15);
+      side = this.cell * 15;
+      this.canvasX = px1 + 14;
+      this.canvasY = py1 + 40;
+      RenderUtil.roundedRect(ctx, this.canvasX - 4, this.canvasY - 4, this.canvasX + side + 4, this.canvasY + side + 4, 5, 1342177280);
 
-        int w = Math.min(width - 24, 580);
-        int h = Math.min(height - 24, 330);
-        int px1 = (width - w) / 2;
-        int py1 = (height - h) / 2;
-        int px2 = px1 + w;
-        int py2 = py1 + h;
-        Fx.shadow(ctx, px1, py1 + 3, px2, py2 + 3, 12, 0xA0000000);
-        RenderUtil.roundedRect(ctx, px1, py1, px2, py2, 8, ColorUtil.withAlpha(Theme.BACKGROUND, 0xD8));
-        RenderUtil.roundedOutline(ctx, px1, py1, px2, py2, 8, Theme.BORDER);
-        int mid = (px1 + px2) / 2;
-        RenderUtil.horizontalGradient(ctx, px1 + 8, py1, mid, py1 + 1, 0x00000000, ColorUtil.withAlpha(Theme.accentLight(), 0xB0));
-        RenderUtil.horizontalGradient(ctx, mid, py1, px2 - 8, py1 + 1, ColorUtil.withAlpha(Theme.accentLight(), 0xB0), 0x00000000);
-        Fonts.draw(ctx, "Crosshair Editor", px1 + 14, py1 + 11, Theme.TEXT, false);
-        Fonts.draw(ctx, "Left click draws, right click erases. Arrow keys move it, Ctrl+Z undoes.", px1 + 14, py1 + 22, Theme.TEXT_DIM, false);
-
-        // ---- canvas
-        int side = Math.min(h - 96, 15 * 14);
-        cell = Math.max(6, side / CrosshairPattern.SIZE);
-        side = cell * CrosshairPattern.SIZE;
-        canvasX = px1 + 14;
-        canvasY = py1 + 40;
-        RenderUtil.roundedRect(ctx, canvasX - 4, canvasY - 4, canvasX + side + 4, canvasY + side + 4, 5, 0x50000000);
-        for (int gy = 0; gy < CrosshairPattern.SIZE; gy++) {
-            for (int gx = 0; gx < CrosshairPattern.SIZE; gx++) {
-                int x = canvasX + gx * cell;
-                int y = canvasY + gy * cell;
-                boolean centre = gx == CrosshairPattern.HALF || gy == CrosshairPattern.HALF;
-                int bg = ((gx + gy) & 1) == 0 ? 0xFF201C2C : 0xFF1A1724;
-                if (centre) {
-                    bg = ColorUtil.lerp(bg, Theme.accent(), 0.16f);
-                }
-                RenderUtil.rect(ctx, x, y, x + cell, y + cell, bg);
-                if (pattern.get(gx, gy)) {
-                    RenderUtil.rect(ctx, x + 1, y + 1, x + cell - 1, y + cell - 1, ColorUtil.withAlpha(color, 0xFF));
-                }
+      for (int gy = 0; gy < 15; gy++) {
+         for (int gx = 0; gx < 15; gx++) {
+            int x = this.canvasX + gx * this.cell;
+            int y = this.canvasY + gy * this.cell;
+            boolean centre = gx == 7 || gy == 7;
+            int bg = (gx + gy & 1) == 0 ? -14672852 : -15067356;
+            if (centre) {
+               bg = ColorUtil.lerp(bg, Theme.accent(), 0.16F);
             }
-        }
-        int hx = (mouseX - canvasX) / Math.max(1, cell);
-        int hy = (mouseY - canvasY) / Math.max(1, cell);
-        if (mouseX >= canvasX && mouseY >= canvasY && hx < CrosshairPattern.SIZE && hy < CrosshairPattern.SIZE) {
-            int x = canvasX + hx * cell;
-            int y = canvasY + hy * cell;
-            RenderUtil.roundedOutline(ctx, x, y, x + cell, y + cell, 1, ColorUtil.withAlpha(Theme.accentLight(), 0xE0));
-        }
-        int cxm = canvasX + CrosshairPattern.HALF * cell + cell / 2;
-        int cym = canvasY + CrosshairPattern.HALF * cell + cell / 2;
-        RenderUtil.roundedOutline(ctx, cxm - cell / 2 - 1, cym - cell / 2 - 1, cxm + cell / 2 + 2, cym + cell / 2 + 2, 1, 0x60FFFFFF);
 
-        // ---- canvas tools
-        int ty = canvasY + side + 10;
-        mirrorButton.label("Mirror: " + MIRRORS[mirror]);
-        int mw = Math.max(92, mirrorButton.preferredWidth());
-        mirrorButton.render(ctx, canvasX - 4, ty, mw, 17, mouseX, mouseY);
-        int tx = canvasX - 4 + mw + 4;
-        int rest = (canvasX + side + 4 - tx - 8) / 3;
-        clear.render(ctx, tx, ty, rest, 17, mouseX, mouseY);
-        invert.render(ctx, tx + rest + 4, ty, rest, 17, mouseX, mouseY);
-        undoButton.enabled(!undo.isEmpty()).render(ctx, tx + (rest + 4) * 2, ty, rest, 17, mouseX, mouseY);
-
-        // ---- right column
-        int rx1 = canvasX + side + 18;
-        int rx2 = px2 - 14;
-        int rw = rx2 - rx1;
-        int y = py1 + 40;
-        int avail = (py2 - 30) - y;
-        boolean tight = avail < 207; // short window: smaller previews and presets so nothing runs into the footer
-        if (!tight) {
-            Fonts.draw(ctx, "Preview", rx1, y, Theme.TEXT_MUTED, false);
-            y += 11;
-        }
-        int tileW = (rw - 8) / 3;
-        int tileH = tight ? Math.max(22, Math.min(54, avail - 74 - 2 * 19)) : 54;
-        for (int i = 0; i < BACKDROPS.length; i++) {
-            int x = rx1 + i * (tileW + 4);
-            RenderUtil.roundedRect(ctx, x, y, x + tileW, y + tileH, 4, 0xFF000000);
-            Fx.verticalGradient(ctx, x + 1, y + 1, x + tileW - 1, y + tileH - 1, BACKDROPS[i][0], BACKDROPS[i][1]);
-            pattern.draw(ctx, x + tileW / 2f, y + tileH / 2f, pixel, color, outline, outlineColor);
-        }
-        y += tileH + 10;
-
-        Fonts.draw(ctx, "Presets", rx1, y, Theme.TEXT_MUTED, false);
-        y += 11;
-        int cols = 6;
-        int pw = (rw - (cols - 1) * 4) / cols;
-        int ph = Math.min(pw, 34);
-        if (tight) {
-            ph = Math.max(15, Math.min(ph, (avail - 74 - tileH) / 2));
-        }
-        int i = 0;
-        for (Map.Entry<String, CrosshairPattern> preset : CrosshairPattern.PRESETS.entrySet()) {
-            int x = rx1 + (i % cols) * (pw + 4);
-            int yy = y + (i / cols) * (ph + 4);
-            presetRects[i] = new int[]{x, yy, x + pw, yy + ph};
-            boolean hovered = RenderUtil.isHovered(mouseX, mouseY, x, yy, x + pw, yy + ph);
-            boolean current = preset.getValue().equals(pattern);
-            RenderUtil.roundedRect(ctx, x, yy, x + pw, yy + ph, 4, current ? ColorUtil.withAlpha(Theme.accent(), 0x60) : hovered ? 0x40FFFFFF : 0x30000000);
-            RenderUtil.roundedOutline(ctx, x, yy, x + pw, yy + ph, 4, current ? ColorUtil.withAlpha(Theme.accent(), 0xE0) : 0x1CFFFFFF);
-            drawMini(ctx, preset.getValue(), x + pw / 2, yy + ph / 2, Math.max(1, Math.min(2, (ph - 4) / CrosshairPattern.SIZE)));
-            if (hovered) {
-                status = preset.getKey();
-                statusUntil = System.currentTimeMillis() + 50;
+            RenderUtil.rect(ctx, x, y, x + this.cell, y + this.cell, bg);
+            if (this.pattern.get(gx, gy)) {
+               RenderUtil.rect(ctx, x + 1, y + 1, x + this.cell - 1, y + this.cell - 1, ColorUtil.withAlpha(color, 255));
             }
-            i++;
-        }
-        y += 2 * (ph + 4) + 6;
+         }
+      }
 
-        Fonts.draw(ctx, "Colour", rx1, y + 4, Theme.TEXT_MUTED, false);
-        int sx = rx1 + 42;
-        int current = module == null ? 0xFFFFFFFF : module.colorSetting().get();
-        for (int s = 0; s < SWATCHES.length; s++) {
-            int x = sx + s * 17;
-            swatchRects[s] = new int[]{x, y, x + 14, y + 14};
-            RenderUtil.roundedRect(ctx, x - 1, y - 1, x + 15, y + 15, 3, current == SWATCHES[s] ? Theme.accentLight() : 0x40FFFFFF);
-            RenderUtil.roundedRect(ctx, x, y, x + 14, y + 14, 3, SWATCHES[s]);
-        }
-        y += 22;
-        outlineButton.label("Outline: " + (outline ? "On" : "Off"));
-        outlineButton.render(ctx, rx1, y, 84, 17, mouseX, mouseY);
-        Fonts.draw(ctx, "Pixel size", rx1 + 96, y + 5, Theme.TEXT_MUTED, false);
-        int bx = rx1 + 96 + Fonts.width("Pixel size") + 8;
-        smaller.render(ctx, bx, y, 17, 17, mouseX, mouseY);
-        Fonts.drawCentered(ctx, String.valueOf(pixel), bx + 17 + 11, y + 5, Theme.TEXT, false);
-        bigger.render(ctx, bx + 17 + 22, y, 17, 17, mouseX, mouseY);
+      int hx = (mouseX - this.canvasX) / Math.max(1, this.cell);
+      int hy = (mouseY - this.canvasY) / Math.max(1, this.cell);
+      if (mouseX >= this.canvasX && mouseY >= this.canvasY && hx < 15 && hy < 15) {
+         int xx = this.canvasX + hx * this.cell;
+         int yx = this.canvasY + hy * this.cell;
+         RenderUtil.roundedOutline(ctx, xx, yx, xx + this.cell, yx + this.cell, 1, ColorUtil.withAlpha(Theme.accentLight(), 224));
+      }
 
-        // ---- footer
-        int fy = py2 - 25;
-        copy.render(ctx, px1 + 14, fy, 80, 17, mouseX, mouseY);
-        paste.render(ctx, px1 + 14 + 84, fy, 80, 17, mouseX, mouseY);
-        done.render(ctx, px2 - 14 - 80, fy, 80, 17, mouseX, mouseY);
-        if (System.currentTimeMillis() < statusUntil) {
-            Fonts.draw(ctx, Fonts.trim(status, Math.max(0, px2 - 14 - 80 - 6 - (px1 + 14 + 172))), px1 + 14 + 172, fy + 5, Theme.accentLight(), false);
-        } else {
-            Fonts.draw(ctx, pattern.count() + " pixels", px1 + 14 + 172, fy + 5, Theme.TEXT_DIM, false);
-        }
-        Notifications.renderIfEnabled(ctx);
-    }
+      int cxm = this.canvasX + 7 * this.cell + this.cell / 2;
+      int cym = this.canvasY + 7 * this.cell + this.cell / 2;
+      RenderUtil.roundedOutline(ctx, cxm - this.cell / 2 - 1, cym - this.cell / 2 - 1, cxm + this.cell / 2 + 2, cym + this.cell / 2 + 2, 1, 1627389951);
+      int ty = this.canvasY + side + 10;
+      this.mirrorButton.label("Mirror: " + MIRRORS[this.mirror]);
+      int mw = Math.max(92, this.mirrorButton.preferredWidth());
+      this.mirrorButton.render(ctx, this.canvasX - 4, ty, mw, 17, mouseX, mouseY);
+      int tx = this.canvasX - 4 + mw + 4;
+      int rest = (this.canvasX + side + 4 - tx - 8) / 3;
+      this.clear.render(ctx, tx, ty, rest, 17, mouseX, mouseY);
+      this.invert.render(ctx, tx + rest + 4, ty, rest, 17, mouseX, mouseY);
+      this.undoButton.enabled(!this.undo.isEmpty()).render(ctx, tx + (rest + 4) * 2, ty, rest, 17, mouseX, mouseY);
+      int rx1 = this.canvasX + side + 18;
+      int rx2 = px2 - 14;
+      int rw = rx2 - rx1;
+      int yx = py1 + 40;
+      int avail = py2 - 30 - yx;
+      boolean tight = avail < 207;
+      if (!tight) {
+         Fonts.draw(ctx, "Preview", rx1, yx, Theme.TEXT_MUTED, false);
+         yx += 11;
+      }
 
-    /** A small preset thumbnail in GUI pixels. */
-    private static void drawMini(GuiGraphicsExtractor ctx, CrosshairPattern p, int cx, int cy, int px) {
-        int origin = -CrosshairPattern.HALF * px - px / 2;
-        for (int gy = 0; gy < CrosshairPattern.SIZE; gy++) {
-            for (int gx = 0; gx < CrosshairPattern.SIZE; gx++) {
-                if (p.get(gx, gy)) {
-                    int x = cx + origin + gx * px;
-                    int y = cy + origin + gy * px;
-                    RenderUtil.rect(ctx, x, y, x + px, y + px, 0xFFFFFFFF);
-                }
+      int tileW = (rw - 8) / 3;
+      int tileH = tight ? Math.max(22, Math.min(54, avail - 74 - 38)) : 54;
+
+      for (int i = 0; i < BACKDROPS.length; i++) {
+         int xx = rx1 + i * (tileW + 4);
+         RenderUtil.roundedRect(ctx, xx, yx, xx + tileW, yx + tileH, 4, -16777216);
+         Fx.verticalGradient(ctx, xx + 1, yx + 1, xx + tileW - 1, yx + tileH - 1, BACKDROPS[i][0], BACKDROPS[i][1]);
+         this.pattern.draw(ctx, xx + tileW / 2.0F, yx + tileH / 2.0F, pixel, color, outline, outlineColor);
+      }
+
+      yx += tileH + 10;
+      Fonts.draw(ctx, "Presets", rx1, yx, Theme.TEXT_MUTED, false);
+      yx += 11;
+      int cols = 6;
+      int pw = (rw - (cols - 1) * 4) / cols;
+      int ph = Math.min(pw, 34);
+      if (tight) {
+         ph = Math.max(15, Math.min(ph, (avail - 74 - tileH) / 2));
+      }
+
+      int i = 0;
+
+      for (Entry<String, CrosshairPattern> preset : CrosshairPattern.PRESETS.entrySet()) {
+         int xx = rx1 + i % cols * (pw + 4);
+         int yy = yx + i / cols * (ph + 4);
+         this.presetRects[i] = new int[]{xx, yy, xx + pw, yy + ph};
+         boolean hovered = RenderUtil.isHovered(mouseX, mouseY, xx, yy, xx + pw, yy + ph);
+         boolean current = preset.getValue().equals(this.pattern);
+         RenderUtil.roundedRect(ctx, xx, yy, xx + pw, yy + ph, 4, current ? ColorUtil.withAlpha(Theme.accent(), 96) : (hovered ? 1090519039 : 805306368));
+         RenderUtil.roundedOutline(ctx, xx, yy, xx + pw, yy + ph, 4, current ? ColorUtil.withAlpha(Theme.accent(), 224) : 486539263);
+         drawMini(ctx, preset.getValue(), xx + pw / 2, yy + ph / 2, Math.max(1, Math.min(2, (ph - 4) / 15)));
+         if (hovered) {
+            this.status = preset.getKey();
+            this.statusUntil = System.currentTimeMillis() + 50L;
+         }
+
+         i++;
+      }
+
+      yx += 2 * (ph + 4) + 6;
+      Fonts.draw(ctx, "Colour", rx1, yx + 4, Theme.TEXT_MUTED, false);
+      int sx = rx1 + 42;
+      int current = module == null ? -1 : module.colorSetting().get();
+
+      for (int s = 0; s < SWATCHES.length; s++) {
+         int xx = sx + s * 17;
+         this.swatchRects[s] = new int[]{xx, yx, xx + 14, yx + 14};
+         RenderUtil.roundedRect(ctx, xx - 1, yx - 1, xx + 15, yx + 15, 3, current == SWATCHES[s] ? Theme.accentLight() : 1090519039);
+         RenderUtil.roundedRect(ctx, xx, yx, xx + 14, yx + 14, 3, SWATCHES[s]);
+      }
+
+      yx += 22;
+      this.outlineButton.label("Outline: " + (outline ? "On" : "Off"));
+      this.outlineButton.render(ctx, rx1, yx, 84, 17, mouseX, mouseY);
+      Fonts.draw(ctx, "Pixel size", rx1 + 96, yx + 5, Theme.TEXT_MUTED, false);
+      int bx = rx1 + 96 + Fonts.width("Pixel size") + 8;
+      this.smaller.render(ctx, bx, yx, 17, 17, mouseX, mouseY);
+      Fonts.drawCentered(ctx, String.valueOf(pixel), bx + 17 + 11, yx + 5, -1906960, false);
+      this.bigger.render(ctx, bx + 17 + 22, yx, 17, 17, mouseX, mouseY);
+      int fy = py2 - 25;
+      this.copy.render(ctx, px1 + 14, fy, 80, 17, mouseX, mouseY);
+      this.paste.render(ctx, px1 + 14 + 84, fy, 80, 17, mouseX, mouseY);
+      this.done.render(ctx, px2 - 14 - 80, fy, 80, 17, mouseX, mouseY);
+      if (System.currentTimeMillis() < this.statusUntil) {
+         Fonts.draw(ctx, Fonts.trim(this.status, Math.max(0, px2 - 14 - 80 - 6 - (px1 + 14 + 172))), px1 + 14 + 172, fy + 5, Theme.accentLight(), false);
+      } else {
+         Fonts.draw(ctx, this.pattern.count() + " pixels", px1 + 14 + 172, fy + 5, Theme.TEXT_DIM, false);
+      }
+
+      Notifications.renderIfEnabled(ctx);
+   }
+
+   private static void drawMini(GuiGraphicsExtractor ctx, CrosshairPattern p, int cx, int cy, int px) {
+      int origin = -7 * px - px / 2;
+
+      for (int gy = 0; gy < 15; gy++) {
+         for (int gx = 0; gx < 15; gx++) {
+            if (p.get(gx, gy)) {
+               int x = cx + origin + gx * px;
+               int y = cy + origin + gy * px;
+               RenderUtil.rect(ctx, x, y, x + px, y + px, -1);
             }
-        }
-    }
+         }
+      }
+   }
 
-    // ------------------------------------------------------------------ input
+   private int[] canvasCell(double mouseX, double mouseY) {
+      if (this.cell > 0 && !(mouseX < this.canvasX) && !(mouseY < this.canvasY)) {
+         int gx = (int)((mouseX - this.canvasX) / this.cell);
+         int gy = (int)((mouseY - this.canvasY) / this.cell);
+         return gx < 15 && gy < 15 ? new int[]{gx, gy} : null;
+      } else {
+         return null;
+      }
+   }
 
-    private int[] canvasCell(double mouseX, double mouseY) {
-        if (cell <= 0 || mouseX < canvasX || mouseY < canvasY) {
-            return null;
-        }
-        int gx = (int) ((mouseX - canvasX) / cell);
-        int gy = (int) ((mouseY - canvasY) / cell);
-        return gx < CrosshairPattern.SIZE && gy < CrosshairPattern.SIZE ? new int[]{gx, gy} : null;
-    }
-
-    @Override
-    protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
-        for (NsButton b : new NsButton[]{mirrorButton, clear, invert, undoButton, outlineButton, smaller, bigger, copy, paste, done}) {
-            if (b.click(mouseX, mouseY, button)) {
-                return true;
-            }
-        }
-        int[] c = canvasCell(mouseX, mouseY);
-        if (c != null && (button == 0 || button == 1)) {
-            painting = true;
-            paintValue = button == 0;
-            pushUndo();
-            paint(c[0], c[1]);
+   @Override
+   protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
+      for (NsButton b : new NsButton[]{
+         this.mirrorButton, this.clear, this.invert, this.undoButton, this.outlineButton, this.smaller, this.bigger, this.copy, this.paste, this.done
+      }) {
+         if (b.click(mouseX, mouseY, button)) {
             return true;
-        }
-        if (button != 0) {
+         }
+      }
+
+      int[] c = this.canvasCell(mouseX, mouseY);
+      if (c == null || button != 0 && button != 1) {
+         if (button != 0) {
             return false;
-        }
-        int i = 0;
-        for (CrosshairPattern preset : CrosshairPattern.PRESETS.values()) {
-            int[] r = presetRects[i++];
-            if (RenderUtil.isHovered(mouseX, mouseY, r[0], r[1], r[2], r[3])) {
-                apply(preset.copy());
-                return true;
-            }
-        }
-        for (int s = 0; s < SWATCHES.length; s++) {
-            int[] r = swatchRects[s];
-            if (RenderUtil.isHovered(mouseX, mouseY, r[0], r[1], r[2], r[3])) {
-                CustomCrosshair module = module();
-                if (module != null) {
-                    module.colorSetting().set(SWATCHES[s]);
-                }
-                return true;
-            }
-        }
-        return false;
-    }
+         } else {
+            int i = 0;
 
-    @Override
-    protected boolean onMouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        if (painting) {
-            int[] c = canvasCell(mouseX, mouseY);
-            if (c != null) {
-                paint(c[0], c[1]);
+            for (CrosshairPattern preset : CrosshairPattern.PRESETS.values()) {
+               int[] r = this.presetRects[i++];
+               if (RenderUtil.isHovered(mouseX, mouseY, r[0], r[1], r[2], r[3])) {
+                  this.apply(preset.copy());
+                  return true;
+               }
             }
-            return true;
-        }
-        return false;
-    }
 
-    @Override
-    protected boolean onMouseReleased(double mouseX, double mouseY, int button) {
-        if (painting) {
-            painting = false;
-            // a click that changed nothing should not leave an undo step
-            if (!undo.isEmpty() && undo.peek().equals(pattern)) {
-                undo.pop();
+            for (int s = 0; s < SWATCHES.length; s++) {
+               int[] r = this.swatchRects[s];
+               if (RenderUtil.isHovered(mouseX, mouseY, r[0], r[1], r[2], r[3])) {
+                  CustomCrosshair module = module();
+                  if (module != null) {
+                     module.colorSetting().set(SWATCHES[s]);
+                  }
+
+                  return true;
+               }
             }
-            return true;
-        }
-        return false;
-    }
 
-    @Override
-    protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
-        int dx = keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_LEFT ? -1 : keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_RIGHT ? 1 : 0;
-        int dy = keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_UP ? -1 : keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_DOWN ? 1 : 0;
-        if (dx != 0 || dy != 0) {
-            apply(pattern.shifted(dx, dy));
-            return true;
-        }
-        if (keyCode == com.mojang.blaze3d.platform.InputConstants.KEY_Z && (modifiers & 2) != 0) {
-            undo();
-            return true;
-        }
-        return false;
-    }
+            return false;
+         }
+      } else {
+         this.painting = true;
+         this.paintValue = button == 0;
+         this.pushUndo();
+         this.paint(c[0], c[1]);
+         return true;
+      }
+   }
 
-    @Override
-    public void onClose() {
-        NightshadeClient.client().config().saveDirty();
-        minecraft.gui.setScreen(parent);
-    }
+   @Override
+   protected boolean onMouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+      if (this.painting) {
+         int[] c = this.canvasCell(mouseX, mouseY);
+         if (c != null) {
+            this.paint(c[0], c[1]);
+         }
+
+         return true;
+      } else {
+         return false;
+      }
+   }
+
+   @Override
+   protected boolean onMouseReleased(double mouseX, double mouseY, int button) {
+      if (this.painting) {
+         this.painting = false;
+         if (!this.undo.isEmpty() && this.undo.peek().equals(this.pattern)) {
+            this.undo.pop();
+         }
+
+         return true;
+      } else {
+         return false;
+      }
+   }
+
+   @Override
+   protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
+      int dx = keyCode == 80 ? -1 : (keyCode == 79 ? 1 : 0);
+      int dy = keyCode == 82 ? -1 : (keyCode == 81 ? 1 : 0);
+      if (dx != 0 || dy != 0) {
+         this.apply(this.pattern.shifted(dx, dy));
+         return true;
+      } else if (keyCode == 29 && (modifiers & 2) != 0) {
+         this.undo();
+         return true;
+      } else {
+         return false;
+      }
+   }
+
+   public void onClose() {
+      NightshadeClient.client().config().saveDirty();
+      this.minecraft.gui.setScreen(this.parent);
+   }
 }

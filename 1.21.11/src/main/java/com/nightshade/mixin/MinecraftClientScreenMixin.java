@@ -1,50 +1,59 @@
 package com.nightshade.mixin;
 
-import com.nightshade.util.EffectProbe;
 import com.nightshade.gui.menu.NightshadeMenuScreen;
+import com.nightshade.gui.menu.NightshadeOptionsScreen;
+import com.nightshade.gui.menu.NightshadePauseScreen;
+import com.nightshade.gui.menu.ServersScreen;
+import com.nightshade.gui.menu.WorldsScreen;
+import com.nightshade.mixin.accessor.OptionsScreenAccess;
 import com.nightshade.module.interfaces.MainMenuModule;
+import com.nightshade.util.EffectProbe;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
-@Mixin(Minecraft.class)
+@Mixin({Minecraft.class})
 public abstract class MinecraftClientScreenMixin {
-    /** Target: public void setScreen(Screen) - swaps the vanilla title screen for the Nightshade menu. */
-    @ModifyVariable(method = "setScreen", at = @At("HEAD"), argsOnly = true)
-    private Screen nightshade$replaceTitleScreen(Screen screen) {
-        if (screen != null && screen.getClass() == TitleScreen.class && MainMenuModule.isActive()) {
-            if (NightshadeMenuScreen.vanillaRequested) {
-                NightshadeMenuScreen.vanillaRequested = false;
-                return screen;
-            }
+   @ModifyVariable(
+      method = {"method_1507"},
+      at = @At("HEAD"),
+      argsOnly = true
+   )
+   private Screen nightshade$replaceTitleScreen(Screen screen) {
+      if (screen != null && screen.getClass() == TitleScreen.class && MainMenuModule.isActive()) {
+         if (NightshadeMenuScreen.vanillaRequested) {
+            NightshadeMenuScreen.vanillaRequested = false;
+            return screen;
+         } else {
             EffectProbe.hit("Main Menu");
             return MainMenuModule.createMenu();
-        }
-        // The pause menu (Esc). F3+Esc pauses without a menu and stays vanilla.
-        if (screen != null && screen.getClass() == net.minecraft.client.gui.screens.PauseScreen.class
-                && ((net.minecraft.client.gui.screens.PauseScreen) screen).showsPauseMenu() && MainMenuModule.customPauseMenu()) {
-            EffectProbe.hit("Main Menu");
-            return new com.nightshade.gui.menu.NightshadePauseScreen();
-        }
-        // Vanilla server/world lists (e.g. leaving a server returns to JoinMultiplayerScreen) -> the Nightshade screens.
-        // Left alone when coming from the vanilla title screen ("Vanilla menu"), so that path stays fully vanilla.
-        if (screen != null && MainMenuModule.isActive()) {
-            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+         }
+      } else if (screen != null && screen.getClass() == PauseScreen.class && ((PauseScreen)screen).showsPauseMenu() && MainMenuModule.customPauseMenu()) {
+         EffectProbe.hit("Main Menu");
+         return new NightshadePauseScreen();
+      } else {
+         if (screen != null && MainMenuModule.isActive()) {
+            Minecraft mc = Minecraft.getInstance();
             boolean fromVanillaTitle = mc.screen instanceof TitleScreen;
-            if (!fromVanillaTitle && screen.getClass() == net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen.class) {
-                return new com.nightshade.gui.menu.ServersScreen(MainMenuModule.createMenu());
+            if (!fromVanillaTitle && screen.getClass() == JoinMultiplayerScreen.class) {
+               return new ServersScreen(MainMenuModule.createMenu());
             }
-            if (!fromVanillaTitle && screen.getClass() == net.minecraft.client.gui.screens.worldselection.SelectWorldScreen.class) {
-                return new com.nightshade.gui.menu.WorldsScreen(MainMenuModule.createMenu());
+
+            if (!fromVanillaTitle && screen.getClass() == SelectWorldScreen.class) {
+               return new WorldsScreen(MainMenuModule.createMenu());
             }
-        }
-        // The vanilla Options screen (e.g. opened by other mods' menus) -> Nightshade Options.
-        if (screen != null && screen.getClass() == net.minecraft.client.gui.screens.options.OptionsScreen.class && MainMenuModule.customOptions()) {
-            return new com.nightshade.gui.menu.NightshadeOptionsScreen(((com.nightshade.mixin.accessor.OptionsScreenAccess) screen).nightshade$parent());
-        }
-        return screen;
-    }
+         }
+
+         return (Screen)(screen != null && screen.getClass() == OptionsScreen.class && MainMenuModule.customOptions()
+            ? new NightshadeOptionsScreen(((OptionsScreenAccess)screen).nightshade$parent())
+            : screen);
+      }
+   }
 }

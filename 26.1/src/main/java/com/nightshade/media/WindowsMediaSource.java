@@ -2,7 +2,6 @@ package com.nightshade.media;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -10,146 +9,103 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/**
- * Windows: reads the system media controls (the panel next to the volume flyout) through Windows PowerShell and its
- * WinRT bridge - no extra software. One small PowerShell process stays open and prints the current track as a line
- * of JSON about once a second; play/pause/skip are passed to it through a command file.
- */
 final class WindowsMediaSource implements MediaSource {
-    private static final String SCRIPT = """
-            param($cmdFile, $artDir)
-            $ErrorActionPreference = 'Stop'
-            [Console]::OutputEncoding = [Text.Encoding]::UTF8
-            Add-Type -AssemblyName System.Runtime.WindowsRuntime
-            $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
-            function Await($op, [Type]$t) { $task = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); $task.Wait(-1) | Out-Null; $task.Result }
-            function Say($text) { [Console]::Out.WriteLine($text); [Console]::Out.Flush() }
-            [void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
-            [void][Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
-            $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
-            $lastKey = ''
-            $artPath = ''
-            while ($true) {
-              try {
-                $session = $null
-                foreach ($s in $mgr.GetSessions()) { if ($s.SourceAppUserModelId -like '*Spotify*') { $session = $s } }
-                $spotify = $null -ne $session
-                if ($null -eq $session) { $session = $mgr.GetCurrentSession() }
-                if (Test-Path $cmdFile) {
-                  $cmd = (Get-Content $cmdFile -Raw).Trim()
-                  Remove-Item $cmdFile -Force
-                  if ($null -ne $session) {
-                    switch ($cmd) {
-                      'next' { [void](Await ($session.TrySkipNextAsync()) ([bool])) }
-                      'previous' { [void](Await ($session.TrySkipPreviousAsync()) ([bool])) }
-                      default { [void](Await ($session.TryTogglePlayPauseAsync()) ([bool])) }
-                    }
-                  }
-                }
-                if ($null -eq $session) { Say '{}' } else {
-                  $p = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
-                  $tl = $session.GetTimelineProperties()
-                  $playing = $session.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing'
-                  $key = "$($p.Title)|$($p.Artist)|$($p.AlbumTitle)"
-                  if ($key -ne $lastKey) {
-                    $lastKey = $key
-                    $artPath = ''
-                    if ($null -ne $p.Thumbnail) {
-                      $stream = Await ($p.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
-                      $file = Join-Path $artDir ('art-' + [Math]::Abs($key.GetHashCode()) + '.img')
-                      $net = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream)
-                      $fs = [System.IO.File]::Create($file)
-                      $net.CopyTo($fs)
-                      $fs.Close()
-                      $net.Close()
-                      $artPath = $file
-                    }
-                  }
-                  $pos = $tl.Position.TotalMilliseconds
-                  if ($playing) { $pos += ([DateTimeOffset]::Now - $tl.LastUpdatedTime).TotalMilliseconds }
-                  $o = [ordered]@{ title = $p.Title; artist = $p.Artist; album = $p.AlbumTitle; playing = $playing; position = [long]$pos;
-                                   duration = [long]$tl.EndTime.TotalMilliseconds; art = $artPath; player = $session.SourceAppUserModelId; spotify = $spotify }
-                  Say ($o | ConvertTo-Json -Compress)
-                }
-              } catch {
-                Say ('{"error":' + (ConvertTo-Json ([string]$_.Exception.Message)) + '}')
-              }
-              Start-Sleep -Milliseconds 700
+   private static final String SCRIPT = "param($cmdFile, $artDir)\n$ErrorActionPreference = 'Stop'\n[Console]::OutputEncoding = [Text.Encoding]::UTF8\nAdd-Type -AssemblyName System.Runtime.WindowsRuntime\n$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]\nfunction Await($op, [Type]$t) { $task = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); $task.Wait(-1) | Out-Null; $task.Result }\nfunction Say($text) { [Console]::Out.WriteLine($text); [Console]::Out.Flush() }\n[void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]\n[void][Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]\n$mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])\n$lastKey = ''\n$artPath = ''\nwhile ($true) {\n  try {\n    $session = $null\n    foreach ($s in $mgr.GetSessions()) { if ($s.SourceAppUserModelId -like '*Spotify*') { $session = $s } }\n    $spotify = $null -ne $session\n    if ($null -eq $session) { $session = $mgr.GetCurrentSession() }\n    if (Test-Path $cmdFile) {\n      $cmd = (Get-Content $cmdFile -Raw).Trim()\n      Remove-Item $cmdFile -Force\n      if ($null -ne $session) {\n        switch ($cmd) {\n          'next' { [void](Await ($session.TrySkipNextAsync()) ([bool])) }\n          'previous' { [void](Await ($session.TrySkipPreviousAsync()) ([bool])) }\n          default { [void](Await ($session.TryTogglePlayPauseAsync()) ([bool])) }\n        }\n      }\n    }\n    if ($null -eq $session) { Say '{}' } else {\n      $p = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])\n      $tl = $session.GetTimelineProperties()\n      $playing = $session.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing'\n      $key = \"$($p.Title)|$($p.Artist)|$($p.AlbumTitle)\"\n      if ($key -ne $lastKey) {\n        $lastKey = $key\n        $artPath = ''\n        if ($null -ne $p.Thumbnail) {\n          $stream = Await ($p.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])\n          $file = Join-Path $artDir ('art-' + [Math]::Abs($key.GetHashCode()) + '.img')\n          $net = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream)\n          $fs = [System.IO.File]::Create($file)\n          $net.CopyTo($fs)\n          $fs.Close()\n          $net.Close()\n          $artPath = $file\n        }\n      }\n      $pos = $tl.Position.TotalMilliseconds\n      if ($playing) { $pos += ([DateTimeOffset]::Now - $tl.LastUpdatedTime).TotalMilliseconds }\n      $o = [ordered]@{ title = $p.Title; artist = $p.Artist; album = $p.AlbumTitle; playing = $playing; position = [long]$pos;\n                       duration = [long]$tl.EndTime.TotalMilliseconds; art = $artPath; player = $session.SourceAppUserModelId; spotify = $spotify }\n      Say ($o | ConvertTo-Json -Compress)\n    }\n  } catch {\n    Say ('{\"error\":' + (ConvertTo-Json ([string]$_.Exception.Message)) + '}')\n  }\n  Start-Sleep -Milliseconds 700\n}\n";
+   private final Path dir = Files.createTempDirectory("nightshade-media");
+   private final Path commandFile = this.dir.resolve("command.txt");
+   private Process process;
+   private volatile String lastLine;
+   private volatile long lastLineAt;
+
+   WindowsMediaSource() throws IOException {
+      Path script = this.dir.resolve("now-playing.ps1");
+      Files.writeString(
+         script,
+         "\ufeffparam($cmdFile, $artDir)\n$ErrorActionPreference = 'Stop'\n[Console]::OutputEncoding = [Text.Encoding]::UTF8\nAdd-Type -AssemblyName System.Runtime.WindowsRuntime\n$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]\nfunction Await($op, [Type]$t) { $task = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); $task.Wait(-1) | Out-Null; $task.Result }\nfunction Say($text) { [Console]::Out.WriteLine($text); [Console]::Out.Flush() }\n[void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]\n[void][Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]\n$mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])\n$lastKey = ''\n$artPath = ''\nwhile ($true) {\n  try {\n    $session = $null\n    foreach ($s in $mgr.GetSessions()) { if ($s.SourceAppUserModelId -like '*Spotify*') { $session = $s } }\n    $spotify = $null -ne $session\n    if ($null -eq $session) { $session = $mgr.GetCurrentSession() }\n    if (Test-Path $cmdFile) {\n      $cmd = (Get-Content $cmdFile -Raw).Trim()\n      Remove-Item $cmdFile -Force\n      if ($null -ne $session) {\n        switch ($cmd) {\n          'next' { [void](Await ($session.TrySkipNextAsync()) ([bool])) }\n          'previous' { [void](Await ($session.TrySkipPreviousAsync()) ([bool])) }\n          default { [void](Await ($session.TryTogglePlayPauseAsync()) ([bool])) }\n        }\n      }\n    }\n    if ($null -eq $session) { Say '{}' } else {\n      $p = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])\n      $tl = $session.GetTimelineProperties()\n      $playing = $session.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing'\n      $key = \"$($p.Title)|$($p.Artist)|$($p.AlbumTitle)\"\n      if ($key -ne $lastKey) {\n        $lastKey = $key\n        $artPath = ''\n        if ($null -ne $p.Thumbnail) {\n          $stream = Await ($p.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])\n          $file = Join-Path $artDir ('art-' + [Math]::Abs($key.GetHashCode()) + '.img')\n          $net = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream)\n          $fs = [System.IO.File]::Create($file)\n          $net.CopyTo($fs)\n          $fs.Close()\n          $net.Close()\n          $artPath = $file\n        }\n      }\n      $pos = $tl.Position.TotalMilliseconds\n      if ($playing) { $pos += ([DateTimeOffset]::Now - $tl.LastUpdatedTime).TotalMilliseconds }\n      $o = [ordered]@{ title = $p.Title; artist = $p.Artist; album = $p.AlbumTitle; playing = $playing; position = [long]$pos;\n                       duration = [long]$tl.EndTime.TotalMilliseconds; art = $artPath; player = $session.SourceAppUserModelId; spotify = $spotify }\n      Say ($o | ConvertTo-Json -Compress)\n    }\n  } catch {\n    Say ('{\"error\":' + (ConvertTo-Json ([string]$_.Exception.Message)) + '}')\n  }\n  Start-Sleep -Milliseconds 700\n}\n",
+         StandardCharsets.UTF_8
+      );
+      this.process = new ProcessBuilder(
+            "powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-File",
+            script.toString(),
+            this.commandFile.toString(),
+            this.dir.toString()
+         )
+         .redirectErrorStream(true)
+         .start();
+      Thread reader = new Thread(() -> {
+         String line;
+         try (BufferedReader in = new BufferedReader(new InputStreamReader(this.process.getInputStream(), StandardCharsets.UTF_8))) {
+            while ((line = in.readLine()) != null) {
+               if (line.startsWith("{")) {
+                  this.lastLine = line;
+                  this.lastLineAt = System.currentTimeMillis();
+               }
             }
-            """;
+         } catch (IOException var6) {
+         }
+      }, "Nightshade media reader");
+      reader.setDaemon(true);
+      reader.start();
+      Runtime.getRuntime().addShutdownHook(new Thread(this::close));
+   }
 
-    private final Path dir;
-    private final Path commandFile;
-    private Process process;
-    private volatile String lastLine;
-    private volatile long lastLineAt;
-
-    WindowsMediaSource() throws IOException {
-        dir = Files.createTempDirectory("nightshade-media");
-        commandFile = dir.resolve("command.txt");
-        Path script = dir.resolve("now-playing.ps1");
-        // A BOM so Windows PowerShell reads the script as UTF-8.
-        Files.writeString(script, "﻿" + SCRIPT, StandardCharsets.UTF_8);
-        process = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                "-WindowStyle", "Hidden", "-File", script.toString(), commandFile.toString(), dir.toString())
-                .redirectErrorStream(true).start();
-        Thread reader = new Thread(() -> {
-            try (BufferedReader in = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = in.readLine()) != null) {
-                    if (line.startsWith("{")) {
-                        lastLine = line;
-                        lastLineAt = System.currentTimeMillis();
-                    }
-                }
-            } catch (IOException ignored) {
-                // process ended
+   @Override
+   public MediaInfo poll(boolean spotifyOnly) throws Exception {
+      if (this.process != null && this.process.isAlive()) {
+         String line = this.lastLine;
+         if (line != null && System.currentTimeMillis() - this.lastLineAt <= 10000L) {
+            JsonObject o = JsonParser.parseString(line).getAsJsonObject();
+            if (o.has("error")) {
+               throw new IOException(o.get("error").getAsString());
+            } else if (o.has("title") && !o.get("title").getAsString().isBlank()) {
+               if (!spotifyOnly || o.has("spotify") && o.get("spotify").getAsBoolean()) {
+                  String art = o.has("art") ? o.get("art").getAsString() : "";
+                  return new MediaInfo(
+                     o.get("title").getAsString(),
+                     str(o, "artist"),
+                     str(o, "album"),
+                     o.has("playing") && o.get("playing").getAsBoolean(),
+                     o.has("position") ? o.get("position").getAsLong() : 0L,
+                     o.has("duration") ? o.get("duration").getAsLong() : 0L,
+                     this.lastLineAt,
+                     art.isBlank() ? null : art,
+                     str(o, "player")
+                  );
+               } else {
+                  return null;
+               }
+            } else {
+               return null;
             }
-        }, "Nightshade media reader");
-        reader.setDaemon(true);
-        reader.start();
-        Runtime.getRuntime().addShutdownHook(new Thread(this::close));
-    }
-
-    @Override
-    public MediaInfo poll(boolean spotifyOnly) throws Exception {
-        if (process == null || !process.isAlive()) {
-            throw new IOException("The Windows media reader stopped");
-        }
-        String line = lastLine;
-        if (line == null || System.currentTimeMillis() - lastLineAt > 10_000) {
+         } else {
             return null;
-        }
-        JsonObject o = JsonParser.parseString(line).getAsJsonObject();
-        if (o.has("error")) {
-            throw new IOException(o.get("error").getAsString());
-        }
-        if (!o.has("title") || o.get("title").getAsString().isBlank()) {
-            return null;
-        }
-        if (spotifyOnly && !(o.has("spotify") && o.get("spotify").getAsBoolean())) {
-            return null;
-        }
-        String art = o.has("art") ? o.get("art").getAsString() : "";
-        return new MediaInfo(o.get("title").getAsString(), str(o, "artist"), str(o, "album"), o.has("playing") && o.get("playing").getAsBoolean(),
-                o.has("position") ? o.get("position").getAsLong() : 0, o.has("duration") ? o.get("duration").getAsLong() : 0, lastLineAt,
-                art.isBlank() ? null : art, str(o, "player"));
-    }
+         }
+      } else {
+         throw new IOException("The Windows media reader stopped");
+      }
+   }
 
-    private static String str(JsonObject o, String key) {
-        return o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsString() : "";
-    }
+   private static String str(JsonObject o, String key) {
+      return o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsString() : "";
+   }
 
-    @Override
-    public void control(String command) throws Exception {
-        Files.writeString(commandFile, command, StandardCharsets.UTF_8);
-    }
+   @Override
+   public void control(String command) throws Exception {
+      Files.writeString(this.commandFile, command, StandardCharsets.UTF_8);
+   }
 
-    @Override
-    public synchronized void close() {
-        if (process != null) {
-            process.destroy();
-            process = null;
-        }
-    }
+   @Override
+   public synchronized void close() {
+      if (this.process != null) {
+         this.process.destroy();
+         this.process = null;
+      }
+   }
 }

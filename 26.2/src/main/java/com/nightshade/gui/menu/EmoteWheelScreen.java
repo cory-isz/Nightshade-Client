@@ -7,183 +7,191 @@ import com.nightshade.render.ColorUtil;
 import com.nightshade.render.Fonts;
 import com.nightshade.render.Theme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
-/**
- * The emote wheel: a ring of eight slices around a centre disc. Point at a slice (it lights up and pops out) and
- * click, or hold the emote key, point and let go, or press 1-8. Esc or right click closes it. The game keeps
- * running behind it.
- */
 public final class EmoteWheelScreen extends NsScreen {
-    private static final Emotes.Emote[] EMOTES = Emotes.Emote.values();
-    private static final Identifier RING = tex("ring");
-    private static final Identifier SLICE = tex("slice");
-    private static final Identifier CENTER = tex("center");
-    private static final Identifier ICONS = tex("icons");
-    private static final float INNER = 0.36f;   // inner radius of the ring, as a share of the outer radius
-    private static final float OUTER = 0.96f;
+   private static final Emotes.Emote[] EMOTES = Emotes.Emote.values();
+   private static final Identifier RING = tex("ring");
+   private static final Identifier SLICE = tex("slice");
+   private static final Identifier CENTER = tex("center");
+   private static final Identifier ICONS = tex("icons");
+   private static final float INNER = 0.36F;
+   private static final float OUTER = 0.96F;
+   private final long openedAt = System.currentTimeMillis();
+   private final float[] glow = new float[EMOTES.length];
+   private long lastFrame = System.nanoTime();
+   private int hovered = -1;
+   private boolean forcedHover;
 
-    private final long openedAt = System.currentTimeMillis();
-    private final float[] glow = new float[EMOTES.length];
-    private long lastFrame = System.nanoTime();
-    private int hovered = -1;
+   public EmoteWheelScreen() {
+      super(Component.literal("Emotes"));
+   }
 
-    public EmoteWheelScreen() {
-        super(Component.literal("Emotes"));
-    }
+   private static Identifier tex(String name) {
+      return Identifier.fromNamespaceAndPath("nightshade", "textures/gui/emotes/" + name + ".png");
+   }
 
-    private static Identifier tex(String name) {
-        return Identifier.fromNamespaceAndPath("nightshade", "textures/gui/emotes/" + name + ".png");
-    }
+   public boolean isPauseScreen() {
+      return false;
+   }
 
-    @Override
-    public boolean isPauseScreen() {
-        return false;
-    }
+   public void extractBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+   }
 
-    @Override
-    public void extractBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        // keep the world visible
-    }
+   private int half() {
+      return Math.max(80, Math.min(135, (int)(Math.min(this.width, this.height) * 0.42F)));
+   }
 
-    /** Half the wheel's size in GUI pixels. */
-    private int half() {
-        return Math.max(80, Math.min(135, (int) (Math.min(width, height) * 0.42f)));
-    }
+   private int sliceAt(double mx, double my) {
+      double dx = mx - this.width / 2.0;
+      double dy = my - this.height / 2.0;
+      double r = Math.sqrt(dx * dx + dy * dy);
+      if (!(r < this.half() * 0.36F * 0.9) && !(r > this.half() * 1.15)) {
+         double a = Math.toDegrees(Math.atan2(dx, -dy));
+         a = (a + 360.0 + 180.0 / EMOTES.length) % 360.0;
+         return (int)(a / (360.0 / EMOTES.length));
+      } else {
+         return -1;
+      }
+   }
 
-    /** Which slice the mouse points at, or -1 in the middle or outside the ring. */
-    private int sliceAt(double mx, double my) {
-        double dx = mx - width / 2.0;
-        double dy = my - height / 2.0;
-        double r = Math.sqrt(dx * dx + dy * dy);
-        if (r < half() * INNER * 0.9 || r > half() * 1.15) {
-            return -1;
-        }
-        double a = Math.toDegrees(Math.atan2(dx, -dy)); // 0 = up, clockwise
-        a = (a + 360 + 180.0 / EMOTES.length) % 360;
-        return (int) (a / (360.0 / EMOTES.length));
-    }
+   public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+      long now = System.nanoTime();
+      float dt = Math.min(0.1F, (float)(now - this.lastFrame) / 1.0E9F);
+      this.lastFrame = now;
+      float t = Math.min(1.0F, (float)(System.currentTimeMillis() - this.openedAt) / 160.0F);
+      float appear = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+      int mh = this.sliceAt(mouseX, mouseY);
+      if (mh >= 0 || !this.forcedHover) {
+         this.hovered = mh;
+      }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
-        long now = System.nanoTime();
-        float dt = Math.min(0.1f, (now - lastFrame) / 1e9f);
-        lastFrame = now;
-        float t = Math.min(1f, (System.currentTimeMillis() - openedAt) / 160f);
-        float appear = 1f - (1f - t) * (1f - t) * (1f - t);
-        int mh = sliceAt(mouseX, mouseY);
-        if (mh >= 0 || !forcedHover) {
-            hovered = mh;
-        }
-        for (int i = 0; i < glow.length; i++) {
-            glow[i] += ((i == hovered ? 1f : 0f) - glow[i]) * Math.min(1f, dt * 14f);
-        }
-        int cx = width / 2;
-        int cy = height / 2;
-        int h = half();
-        int alpha = Math.round(255 * appear);
-        ctx.pose().pushMatrix();
-        ctx.pose().translate(cx, cy);
-        float scale = 0.82f + 0.18f * appear;
-        ctx.pose().scale(scale, scale);
-        // ring
-        ctx.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, RING, -h, -h, 0f, 0f, h * 2, h * 2, 512, 512, 512, 512, ColorUtil.withAlpha(0xFFFFFFFF, alpha));
-        // lit slices (fade in and pop out a little)
-        for (int i = 0; i < EMOTES.length; i++) {
-            if (glow[i] < 0.02f) {
-                continue;
-            }
+      for (int i = 0; i < this.glow.length; i++) {
+         this.glow[i] = this.glow[i] + ((i == this.hovered ? 1.0F : 0.0F) - this.glow[i]) * Math.min(1.0F, dt * 14.0F);
+      }
+
+      int cx = this.width / 2;
+      int cy = this.height / 2;
+      int h = this.half();
+      int alpha = Math.round(255.0F * appear);
+      ctx.pose().pushMatrix();
+      ctx.pose().translate(cx, cy);
+      float scale = 0.82F + 0.18F * appear;
+      ctx.pose().scale(scale, scale);
+      ctx.blit(RenderPipelines.GUI_TEXTURED, RING, -h, -h, 0.0F, 0.0F, h * 2, h * 2, 512, 512, 512, 512, ColorUtil.withAlpha(-1, alpha));
+
+      for (int i = 0; i < EMOTES.length; i++) {
+         if (!(this.glow[i] < 0.02F)) {
             ctx.pose().pushMatrix();
-            ctx.pose().rotate((float) Math.toRadians(i * 360.0 / EMOTES.length));
-            ctx.pose().translate(0, -5f * glow[i]);
-            ctx.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, SLICE, -h, -h, 0f, 0f, h * 2, h * 2, 512, 512, 512, 512,
-                    ColorUtil.withAlpha(0xFFFFFFFF, Math.round(alpha * glow[i])));
+            ctx.pose().rotate((float)Math.toRadians(i * 360.0 / EMOTES.length));
+            ctx.pose().translate(0.0F, -5.0F * this.glow[i]);
+            ctx.blit(
+               RenderPipelines.GUI_TEXTURED,
+               SLICE,
+               -h,
+               -h,
+               0.0F,
+               0.0F,
+               h * 2,
+               h * 2,
+               512,
+               512,
+               512,
+               512,
+               ColorUtil.withAlpha(-1, Math.round(alpha * this.glow[i]))
+            );
             ctx.pose().popMatrix();
-        }
-        // pose icons in the middle of each slice
-        float mid = h * (INNER + OUTER) / 2f;
-        for (int i = 0; i < EMOTES.length; i++) {
-            double a = Math.toRadians(i * 360.0 / EMOTES.length);
-            float ix = (float) Math.sin(a) * (mid + 5f * glow[i]);
-            float iy = (float) -Math.cos(a) * (mid + 5f * glow[i]);
-            int size = Math.round(h * 0.26f * (1f + 0.18f * glow[i]));
-            ctx.pose().pushMatrix();
-            ctx.pose().translate(ix, iy);
-            int tint = ColorUtil.lerp(0xFFC9BDE6, 0xFFFFFFFF, glow[i]);
-            ctx.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, ICONS, -size / 2, -size / 2, i * 64f, 0f, size, size, 64, 64, 512, 64,
-                    ColorUtil.withAlpha(tint, alpha));
-            ctx.pose().popMatrix();
-        }
-        // centre disc: the name of what you point at
-        int cr = Math.round(h * INNER * 0.94f);
-        ctx.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, CENTER, -cr, -cr, 0f, 0f, cr * 2, cr * 2, 256, 256, 256, 256, ColorUtil.withAlpha(0xFFFFFFFF, alpha));
-        String title = hovered >= 0 ? EMOTES[hovered].label : Emotes.playing() ? Emotes.current().label : "Emotes";
-        String sub = hovered >= 0 ? (hovered + 1) + "  ·  click" : Emotes.playing() ? "playing" : "pick one";
-        ctx.pose().pushMatrix();
-        float ts = Math.min(1.5f, (cr * 1.6f) / Math.max(1, Fonts.width(title)));
-        ctx.pose().scale(ts, ts);
-        Fonts.drawCentered(ctx, title, 0, -Math.round(Fonts.height() * 0.85f), ColorUtil.withAlpha(0xFFFFFFFF, alpha), true);
-        ctx.pose().popMatrix();
-        Fonts.drawCentered(ctx, Fonts.trim(sub, cr * 2 - 8), 0, Math.round(cr * 0.28f), ColorUtil.withAlpha(Theme.TEXT_DIM, alpha), false);
-        ctx.pose().popMatrix();
-        String hint = "Click, press 1-8, or hold the key and let go  ·  only you see emotes  ·  Esc to close";
-        Fonts.drawCentered(ctx, Fonts.trim(hint, width - 16), cx, Math.min(height - 12, cy + Math.round(h * scale) + 8), ColorUtil.withAlpha(Theme.TEXT_DIM, alpha), true);
-    }
+         }
+      }
 
-    private void pick(int i) {
-        if (i >= 0 && i < EMOTES.length) {
-            Emotes.play(EMOTES[i]);
-        }
-        minecraft.gui.setScreen(null);
-    }
+      float mid = h * 1.3199999F / 2.0F;
 
-    @Override
-    protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
-        int i = sliceAt(mouseX, mouseY);
-        if (button == 0 && i >= 0) {
-            pick(i);
-            return true;
-        }
-        if (button == 1) {
-            Emotes.stop();
-            minecraft.gui.setScreen(null);
-            return true;
-        }
-        return false;
-    }
+      for (int ix = 0; ix < EMOTES.length; ix++) {
+         double a = Math.toRadians(ix * 360.0 / EMOTES.length);
+         float ixx = (float)Math.sin(a) * (mid + 5.0F * this.glow[ix]);
+         float iy = (float)(-Math.cos(a)) * (mid + 5.0F * this.glow[ix]);
+         int size = Math.round(h * 0.26F * (1.0F + 0.18F * this.glow[ix]));
+         ctx.pose().pushMatrix();
+         ctx.pose().translate(ixx, iy);
+         int tint = ColorUtil.lerp(-3555866, -1, this.glow[ix]);
+         ctx.blit(RenderPipelines.GUI_TEXTURED, ICONS, -size / 2, -size / 2, ix * 64.0F, 0.0F, size, size, 64, 64, 512, 64, ColorUtil.withAlpha(tint, alpha));
+         ctx.pose().popMatrix();
+      }
 
-    @Override
-    protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode >= org.lwjgl.glfw.GLFW.GLFW_KEY_1 && keyCode <= org.lwjgl.glfw.GLFW.GLFW_KEY_8) {
-            pick(keyCode - org.lwjgl.glfw.GLFW.GLFW_KEY_1);
-            return true;
-        }
-        return false;
-    }
+      int cr = Math.round(h * 0.36F * 0.94F);
+      ctx.blit(RenderPipelines.GUI_TEXTURED, CENTER, -cr, -cr, 0.0F, 0.0F, cr * 2, cr * 2, 256, 256, 256, 256, ColorUtil.withAlpha(-1, alpha));
+      String title = this.hovered >= 0 ? EMOTES[this.hovered].label : (Emotes.playing() ? Emotes.current().label : "Emotes");
+      String sub = this.hovered >= 0 ? this.hovered + 1 + "  ·  click" : (Emotes.playing() ? "playing" : "pick one");
+      ctx.pose().pushMatrix();
+      float ts = Math.min(1.5F, cr * 1.6F / Math.max(1, Fonts.width(title)));
+      ctx.pose().scale(ts, ts);
+      Fonts.drawCentered(ctx, title, 0, -Math.round(Fonts.height() * 0.85F), ColorUtil.withAlpha(-1, alpha), true);
+      ctx.pose().popMatrix();
+      Fonts.drawCentered(ctx, Fonts.trim(sub, cr * 2 - 8), 0, Math.round(cr * 0.28F), ColorUtil.withAlpha(Theme.TEXT_DIM, alpha), false);
+      ctx.pose().popMatrix();
+      String hint = "Click, press 1-8, or hold the key and let go  ·  only you see emotes  ·  Esc to close";
+      Fonts.drawCentered(
+         ctx,
+         Fonts.trim(hint, this.width - 16),
+         cx,
+         Math.min(this.height - 12, cy + Math.round(h * scale) + 8),
+         ColorUtil.withAlpha(Theme.TEXT_DIM, alpha),
+         true
+      );
+   }
 
-    @Override
-    protected boolean onKeyReleased(int keyCode, int scanCode, int modifiers) {
-        // hold the emote key, point, let go: plays what you point at (a quick tap just leaves the wheel open)
-        EmoteWheel m = EmoteWheel.instance();
-        if (m != null && m.getKeybind().matchesKey(keyCode) && hovered >= 0 && System.currentTimeMillis() - openedAt > 250) {
-            pick(hovered);
-            return true;
-        }
-        return false;
-    }
+   private void pick(int i) {
+      if (i >= 0 && i < EMOTES.length) {
+         Emotes.play(EMOTES[i]);
+      }
 
-    // ------------------------------------------------------------------ test hooks
+      this.minecraft.gui.setScreen(null);
+   }
 
-    private boolean forcedHover;
+   @Override
+   protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
+      int i = this.sliceAt(mouseX, mouseY);
+      if (button == 0 && i >= 0) {
+         this.pick(i);
+         return true;
+      } else if (button == 1) {
+         Emotes.stop();
+         this.minecraft.gui.setScreen(null);
+         return true;
+      } else {
+         return false;
+      }
+   }
 
-    public void pickForTest(int i) {
-        pick(i);
-    }
+   @Override
+   protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
+      if (keyCode >= 49 && keyCode <= 56) {
+         this.pick(keyCode - 49);
+         return true;
+      } else {
+         return false;
+      }
+   }
 
-    /** Light a slice as if the mouse pointed at it (for the screenshot). */
-    public void hoverForTest(int i) {
-        forcedHover = true;
-        hovered = i;
-    }
+   @Override
+   protected boolean onKeyReleased(int keyCode, int scanCode, int modifiers) {
+      EmoteWheel m = EmoteWheel.instance();
+      if (m != null && m.getKeybind().matchesKey(keyCode) && this.hovered >= 0 && System.currentTimeMillis() - this.openedAt > 250L) {
+         this.pick(this.hovered);
+         return true;
+      } else {
+         return false;
+      }
+   }
+
+   public void pickForTest(int i) {
+      this.pick(i);
+   }
+
+   public void hoverForTest(int i) {
+      this.forcedHover = true;
+      this.hovered = i;
+   }
 }

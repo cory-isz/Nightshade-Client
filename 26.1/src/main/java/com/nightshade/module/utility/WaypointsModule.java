@@ -7,31 +7,31 @@ import com.nightshade.module.ModuleCategory;
 import com.nightshade.module.setting.ModeSetting;
 import com.nightshade.waypoint.Waypoint;
 
-/** Bind this to add a waypoint where you stand, or open the waypoint list. */
 public final class WaypointsModule extends Module {
-    private final ModeSetting action = add(new ModeSetting("Key Action", "What the keybind does", "Add Here", "Add Here", "Open List"));
+   private final ModeSetting action = this.add(new ModeSetting("Key Action", "What the keybind does", "Add Here", "Add Here", "Open List"));
 
-    public WaypointsModule() {
-        super("Waypoint Manager", "Add waypoints and manage the waypoint list", ModuleCategory.UTILITY);
-    }
+   public WaypointsModule() {
+      super("Waypoint Manager", "Add waypoints and manage the waypoint list", ModuleCategory.UTILITY);
+   }
 
-    @Override
-    public boolean isToggleable() {
-        return false;
-    }
+   @Override
+   public boolean isToggleable() {
+      return false;
+   }
 
-    @Override
-    public void onAction() {
-        if (action.is("Open List") || mc.screen != null) {
-            mc.setScreen(new WaypointsScreen(mc.screen));
-            return;
-        }
-        Waypoint waypoint = NightshadeClient.client().waypoints().addHere(null);
-        if (waypoint != null) {
-            NightshadeClient.client().notifications().success("Waypoints", "Added " + waypoint.name() + " at "
-                    + waypoint.x() + ", " + waypoint.y() + ", " + waypoint.z());
-        } else {
+   @Override
+   public void onAction() {
+      if (!this.action.is("Open List") && mc.screen == null) {
+         Waypoint waypoint = NightshadeClient.client().waypoints().addHere(null);
+         if (waypoint != null) {
+            NightshadeClient.client()
+               .notifications()
+               .success("Waypoints", "Added " + waypoint.name() + " at " + waypoint.x() + ", " + waypoint.y() + ", " + waypoint.z());
+         } else {
             NightshadeClient.client().notifications().warn("Waypoints", "Join a world to add waypoints");
-        }
-    }
+         }
+      } else {
+         mc.setScreen(new WaypointsScreen(mc.screen));
+      }
+   }
 }

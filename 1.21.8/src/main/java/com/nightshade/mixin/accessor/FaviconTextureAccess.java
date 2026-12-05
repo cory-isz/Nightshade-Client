@@ -4,9 +4,8 @@ import net.minecraft.client.gui.screens.FaviconTexture;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** Minecraft 1.21.8 has no public "is closed" check on server/world icons. */
-@Mixin(FaviconTexture.class)
+@Mixin({FaviconTexture.class})
 public interface FaviconTextureAccess {
-    @Accessor("closed")
-    boolean nightshade$closed();
+   @Accessor("field_44939")
+   boolean nightshade$closed();
 }

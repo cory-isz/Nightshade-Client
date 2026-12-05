@@ -4,132 +4,146 @@ import com.nightshade.module.setting.TextSetting;
 import com.nightshade.render.Fonts;
 import com.nightshade.render.RenderUtil;
 import com.nightshade.render.Theme;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-/** Text row: click the field, type, Enter (or click elsewhere) to save, Esc to cancel. */
 public final class TextComponent extends SettingComponent<TextSetting> {
-    private boolean focused;
-    private String text = "";
+   private boolean focused;
+   private String text = "";
 
-    public TextComponent(TextSetting setting) {
-        super(setting);
-    }
+   public TextComponent(TextSetting setting) {
+      super(setting);
+   }
 
-    @Override
-    public int height() {
-        return 20;
-    }
+   @Override
+   public int height() {
+      return 20;
+   }
 
-    private int fieldX1() {
-        return x + Math.max(6 + Fonts.width(setting.getName()) + 12, width / 2);
-    }
+   private int fieldX1() {
+      return this.x + Math.max(6 + Fonts.width(this.setting.getName()) + 12, this.width / 2);
+   }
 
-    @Override
-    protected void draw(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
-        drawLabel(ctx);
-        int fx1 = fieldX1();
-        int fx2 = x + width - 6;
-        RenderUtil.roundedRect(ctx, fx1, y + 3, fx2, y + 17, 3, focused ? Theme.SELECTED : Theme.SWITCH_OFF);
-        RenderUtil.roundedOutline(ctx, fx1, y + 3, fx2, y + 17, 3, focused ? Theme.accent() : Theme.BORDER);
-        String shown = focused ? text : setting.get();
-        if (!focused && shown.isEmpty()) {
-            Fonts.draw(ctx, "Click to type...", fx1 + 4, y + 6, Theme.TEXT_DIM, false);
-            return;
-        }
-        String caret = focused && (System.currentTimeMillis() / 500L) % 2L == 0L ? "_" : "";
-        String visible = shown;
-        while (visible.length() > 0 && Fonts.width(visible + caret) > fx2 - fx1 - 8) {
-            visible = visible.substring(1); // keep the end (where you type) in view
-        }
-        Fonts.draw(ctx, visible + caret, fx1 + 4, y + 6, Theme.TEXT, false);
-    }
+   @Override
+   protected void draw(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
+      this.drawLabel(ctx);
+      int fx1 = this.fieldX1();
+      int fx2 = this.x + this.width - 6;
+      RenderUtil.roundedRect(ctx, fx1, this.y + 3, fx2, this.y + 17, 3, this.focused ? Theme.SELECTED : Theme.SWITCH_OFF);
+      RenderUtil.roundedOutline(ctx, fx1, this.y + 3, fx2, this.y + 17, 3, this.focused ? Theme.accent() : 654311423);
+      String shown = this.focused ? this.text : this.setting.get();
+      if (!this.focused && shown.isEmpty()) {
+         Fonts.draw(ctx, "Click to type...", fx1 + 4, this.y + 6, Theme.TEXT_DIM, false);
+      } else {
+         String caret = this.focused && System.currentTimeMillis() / 500L % 2L == 0L ? "_" : "";
+         String visible = shown;
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        boolean inField = RenderUtil.isHovered(mouseX, mouseY, fieldX1(), y + 3, x + width - 6, y + 17);
-        if (inField && button == 0) {
-            if (!focused) {
-                focused = true;
-                text = setting.get();
+         while (visible.length() > 0 && Fonts.width(visible + caret) > fx2 - fx1 - 8) {
+            visible = visible.substring(1);
+         }
+
+         Fonts.draw(ctx, visible + caret, fx1 + 4, this.y + 6, -1906960, false);
+      }
+   }
+
+   @Override
+   public boolean mouseClicked(double mouseX, double mouseY, int button) {
+      boolean inField = RenderUtil.isHovered(mouseX, mouseY, this.fieldX1(), this.y + 3, this.x + this.width - 6, this.y + 17);
+      if (inField && button == 0) {
+         if (!this.focused) {
+            this.focused = true;
+            this.text = this.setting.get();
+         }
+
+         return true;
+      } else {
+         if (this.focused) {
+            this.commit();
+         }
+
+         return this.isHovered(mouseX, mouseY);
+      }
+   }
+
+   private void paste() {
+      String clip = Minecraft.getInstance().keyboardHandler.getClipboard();
+      if (clip != null) {
+         StringBuilder out = new StringBuilder(this.text);
+
+         for (char c : clip.toCharArray()) {
+            if (out.length() >= this.setting.maxLength()) {
+               break;
             }
-            return true;
-        }
-        if (focused) {
-            commit();
-        }
-        return isHovered(mouseX, mouseY);
-    }
 
-    private void paste() {
-        String clip = net.minecraft.client.Minecraft.getInstance().keyboardHandler.getClipboard();
-        if (clip == null) {
-            return;
-        }
-        StringBuilder out = new StringBuilder(text);
-        for (char c : clip.toCharArray()) {
-            if (out.length() >= setting.maxLength()) {
-                break;
+            if (!Character.isISOControl(c) && c != 167) {
+               out.append(c);
             }
-            if (!Character.isISOControl(c) && c != '§') {
-                out.append(c);
-            }
-        }
-        text = out.toString();
-    }
+         }
 
-    /** Test hook: focus the field as if it was clicked. */
-    public void focusForTest() {
-        focused = true;
-        text = setting.get();
-    }
+         this.text = out.toString();
+      }
+   }
 
-    private void commit() {
-        focused = false;
-        setting.set(text);
-    }
+   public void focusForTest() {
+      this.focused = true;
+      this.text = this.setting.get();
+   }
 
-    @Override
-    public boolean keyPressed(int key) {
-        if (!focused) {
-            return false;
-        }
-        switch (key) {
-            case com.mojang.blaze3d.platform.InputConstants.KEY_BACKSPACE -> {
-                if (!text.isEmpty()) {
-                    text = text.substring(0, text.length() - 1);
-                }
-            }
-            case com.mojang.blaze3d.platform.InputConstants.KEY_RETURN, com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER -> commit();
-            case com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE -> focused = false;
-            default -> {
-                if (key == com.mojang.blaze3d.platform.InputConstants.KEY_V && (modifiers & com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL) != 0) {
-                    paste(); // Ctrl+V (Cmd+V on Mac)
-                }
-            }
-        }
-        return true;
-    }
+   private void commit() {
+      this.focused = false;
+      this.setting.set(this.text);
+   }
 
-    @Override
-    public boolean charTyped(char chr) {
-        if (!focused || Character.isISOControl(chr) || chr == '§') {
-            return false;
-        }
-        if (text.length() < setting.maxLength()) {
-            text += chr;
-        }
-        return true;
-    }
+   @Override
+   public boolean keyPressed(int key) {
+      if (!this.focused) {
+         return false;
+      } else {
+         switch (key) {
+            case 40:
+            case 88:
+               this.commit();
+               break;
+            case 41:
+               this.focused = false;
+               break;
+            case 42:
+               if (!this.text.isEmpty()) {
+                  this.text = this.text.substring(0, this.text.length() - 1);
+               }
+               break;
+            default:
+               if (key == 25 && (modifiers & 192) != 0) {
+                  this.paste();
+               }
+         }
 
-    @Override
-    public boolean hasFocus() {
-        return focused;
-    }
+         return true;
+      }
+   }
 
-    @Override
-    public void unfocus() {
-        if (focused) {
-            commit();
-        }
-    }
+   @Override
+   public boolean charTyped(char chr) {
+      if (this.focused && !Character.isISOControl(chr) && chr != 167) {
+         if (this.text.length() < this.setting.maxLength()) {
+            this.text = this.text + chr;
+         }
+
+         return true;
+      } else {
+         return false;
+      }
+   }
+
+   @Override
+   public boolean hasFocus() {
+      return this.focused;
+   }
+
+   @Override
+   public void unfocus() {
+      if (this.focused) {
+         this.commit();
+      }
+   }
 }

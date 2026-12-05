@@ -7,38 +7,34 @@ import com.nightshade.module.setting.NumberSetting;
 import com.nightshade.util.EffectProbe;
 import net.minecraft.client.Minecraft;
 
-/**
- * Caps FPS while a menu is open (title screen, inventory, ClickGUI, pause...). Menus look the same at 60 FPS, so the
- * GPU stops burning power drawing them at hundreds of frames per second - cooler, quieter, longer battery.
- */
 public final class MenuFpsCap extends Module {
-    private static volatile MenuFpsCap instance;
-    private final NumberSetting cap = add(new NumberSetting("Menu FPS", "Frame cap while a menu is open", 60, 20, 144, 5, " fps"));
-    private final BooleanSetting inGameScreens = add(new BooleanSetting("In-Game Menus Too", "Also cap inventories and other screens opened in game", true));
+   private static volatile MenuFpsCap instance;
+   private final NumberSetting cap = this.add(new NumberSetting("Menu FPS", "Frame cap while a menu is open", 60.0, 20.0, 144.0, 5.0, " fps"));
+   private final BooleanSetting inGameScreens = this.add(new BooleanSetting("In-Game Menus Too", "Also cap inventories and other screens opened in game", true));
 
-    public MenuFpsCap() {
-        super("Menu FPS Cap", "Caps FPS in menus so the GPU stays cool and quiet", ModuleCategory.PERFORMANCE);
-        enabledByDefault();
-    }
+   public MenuFpsCap() {
+      super("Menu FPS Cap", "Caps FPS in menus so the GPU stays cool and quiet", ModuleCategory.PERFORMANCE);
+      this.enabledByDefault();
+   }
 
-    @Override
-    protected void onEnable() {
-        instance = this;
-    }
+   @Override
+   protected void onEnable() {
+      instance = this;
+   }
 
-    @Override
-    protected void onDisable() {
-        instance = null;
-    }
+   @Override
+   protected void onDisable() {
+      instance = null;
+   }
 
-    /** Applies the cap to the frame limit computed so far. */
-    public static int limit(int current) {
-        MenuFpsCap m = instance;
-        Minecraft mc = Minecraft.getInstance();
-        if (m == null || mc.gui.screen() == null || (mc.level != null && !m.inGameScreens.get())) {
-            return current;
-        }
-        EffectProbe.hit("Menu FPS Cap");
-        return Math.min(current, m.cap.intValue());
-    }
+   public static int limit(int current) {
+      MenuFpsCap m = instance;
+      Minecraft mc = Minecraft.getInstance();
+      if (m != null && mc.gui.screen() != null && (mc.level == null || m.inGameScreens.get())) {
+         EffectProbe.hit("Menu FPS Cap");
+         return Math.min(current, m.cap.intValue());
+      } else {
+         return current;
+      }
+   }
 }

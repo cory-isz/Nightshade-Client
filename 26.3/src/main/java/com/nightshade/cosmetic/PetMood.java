@@ -4,102 +4,93 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * What your pet is up to: it flinches and spins when you get hit, does happy hops when you win a fight or a game,
- * and dozes off (sinking down, tilting and slowing) when you stand still for a while.
- */
 public final class PetMood {
-    /** Seconds without moving before the pet falls asleep. */
-    public static final float SLEEP_AFTER = 30f;
+   public static final float SLEEP_AFTER = 30.0F;
+   private static long hurtAt;
+   private static long cheerAt;
+   private static long lastMoveAt = System.currentTimeMillis();
+   private static Vec3 lastPos;
+   private static float sleep;
+   private static long lastNanos;
+   private static int lastHurtTime;
+   private static float clock;
 
-    private static long hurtAt;
-    private static long cheerAt;
-    private static long lastMoveAt = System.currentTimeMillis();
-    private static Vec3 lastPos;
-    private static float sleep;
-    private static long lastNanos;
-    private static int lastHurtTime;
-    private static float clock;
+   private PetMood() {
+   }
 
-    private PetMood() {
-    }
+   public static void cheer() {
+      cheerAt = System.currentTimeMillis();
+   }
 
-    /** You won something (a kill, or Auto GG fired at the end of a game). */
-    public static void cheer() {
-        cheerAt = System.currentTimeMillis();
-    }
+   public static void hurtForTest() {
+      hurtAt = System.currentTimeMillis();
+   }
 
-    /** Test hooks. */
-    public static void hurtForTest() {
-        hurtAt = System.currentTimeMillis();
-    }
+   public static void idleForTest(float seconds) {
+      lastMoveAt = System.currentTimeMillis() - (long)(seconds * 1000.0F);
+      lastPos = null;
+   }
 
-    public static void idleForTest(float seconds) {
-        lastMoveAt = System.currentTimeMillis() - (long) (seconds * 1000);
-        lastPos = null;
-    }
-
-    public static void update() {
-        long now = System.currentTimeMillis();
-        long nanos = System.nanoTime();
-        float dt = lastNanos == 0 ? 0f : Math.min(0.1f, (nanos - lastNanos) / 1e9f);
-        lastNanos = nanos;
-        Player p = Minecraft.getInstance().player;
-        if (p != null) {
-            Vec3 pos = p.position();
-            if (lastPos == null || pos.distanceToSqr(lastPos) > 0.0004 || p.isSwinging()) {
-                if (lastPos != null) {
-                    lastMoveAt = now;
-                }
-                lastPos = pos;
+   public static void update() {
+      long now = System.currentTimeMillis();
+      long nanos = System.nanoTime();
+      float dt = lastNanos == 0L ? 0.0F : Math.min(0.1F, (float)(nanos - lastNanos) / 1.0E9F);
+      lastNanos = nanos;
+      Player p = Minecraft.getInstance().player;
+      if (p != null) {
+         Vec3 pos = p.position();
+         if (lastPos == null || pos.distanceToSqr(lastPos) > 4.0E-4 || p.isSwinging()) {
+            if (lastPos != null) {
+               lastMoveAt = now;
             }
-            if (p.hurtTime > lastHurtTime) {
-                hurtAt = now;
-            }
-            lastHurtTime = p.hurtTime;
-        }
-        boolean asleep = (now - lastMoveAt) / 1000f > SLEEP_AFTER;
-        sleep += ((asleep ? 1f : 0f) - sleep) * Math.min(1f, dt * (asleep ? 0.8f : 4f)); // nods off slowly, wakes fast
-        clock += dt * 20f * (1f - 0.75f * sleep); // animation ticks: slow while dozing, normal when awake
-    }
 
-    /** The pet's animation clock in ticks (runs slower while it sleeps). */
-    public static float clock() {
-        return clock;
-    }
+            lastPos = pos;
+         }
 
-    /** 0 = awake, 1 = fast asleep. */
-    public static float sleep() {
-        return sleep;
-    }
+         if (p.hurtTime > lastHurtTime) {
+            hurtAt = now;
+         }
 
-    public static boolean asleep() {
-        return sleep > 0.5f;
-    }
+         lastHurtTime = p.hurtTime;
+      }
 
-    /** Extra spin in degrees right after you get hit (a quick full turn). */
-    public static float hurtSpin() {
-        float t = (System.currentTimeMillis() - hurtAt) / 600f;
-        return t >= 0f && t < 1f ? 360f * ease(t) : 0f;
-    }
+      boolean asleep = (float)(now - lastMoveAt) / 1000.0F > 30.0F;
+      sleep = sleep + ((asleep ? 1.0F : 0.0F) - sleep) * Math.min(1.0F, dt * (asleep ? 0.8F : 4.0F));
+      clock = clock + dt * 20.0F * (1.0F - 0.75F * sleep);
+   }
 
-    /** How far the pet jumps back when you get hit (blocks). */
-    public static float hurtRecoil() {
-        float t = (System.currentTimeMillis() - hurtAt) / 500f;
-        return t >= 0f && t < 1f ? (float) Math.sin(t * Math.PI) * 0.18f : 0f;
-    }
+   public static float clock() {
+      return clock;
+   }
 
-    /** Upward hop in blocks while cheering (three hops). */
-    public static float cheerHop() {
-        float t = (System.currentTimeMillis() - cheerAt) / 1500f;
-        return t >= 0f && t < 1f ? (float) Math.abs(Math.sin(t * Math.PI * 3)) * 0.22f * (1f - t * 0.5f) : 0f;
-    }
+   public static float sleep() {
+      return sleep;
+   }
 
-    public static boolean cheering() {
-        return System.currentTimeMillis() - cheerAt < 1500;
-    }
+   public static boolean asleep() {
+      return sleep > 0.5F;
+   }
 
-    private static float ease(float t) {
-        return 1f - (1f - t) * (1f - t) * (1f - t);
-    }
+   public static float hurtSpin() {
+      float t = (float)(System.currentTimeMillis() - hurtAt) / 600.0F;
+      return t >= 0.0F && t < 1.0F ? 360.0F * ease(t) : 0.0F;
+   }
+
+   public static float hurtRecoil() {
+      float t = (float)(System.currentTimeMillis() - hurtAt) / 500.0F;
+      return t >= 0.0F && t < 1.0F ? (float)Math.sin(t * Math.PI) * 0.18F : 0.0F;
+   }
+
+   public static float cheerHop() {
+      float t = (float)(System.currentTimeMillis() - cheerAt) / 1500.0F;
+      return t >= 0.0F && t < 1.0F ? (float)Math.abs(Math.sin(t * Math.PI * 3.0)) * 0.22F * (1.0F - t * 0.5F) : 0.0F;
+   }
+
+   public static boolean cheering() {
+      return System.currentTimeMillis() - cheerAt < 1500L;
+   }
+
+   private static float ease(float t) {
+      return 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+   }
 }

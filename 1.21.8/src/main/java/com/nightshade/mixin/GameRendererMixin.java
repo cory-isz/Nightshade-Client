@@ -10,25 +10,29 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(GameRenderer.class)
+@Mixin({GameRenderer.class})
 public abstract class GameRendererMixin {
-    /** Target (1.21.11): private float getFov(Camera, float, boolean) - the world field of view (Zoom). */
-    @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
-    private void nightshade$zoom(Camera camera, float tickDelta, boolean changingFov, CallbackInfoReturnable<Float> cir) {
-        double multiplier = Zoom.fovMultiplier();
-        if (multiplier != 1.0) {
-            cir.setReturnValue((float) (cir.getReturnValueF() * multiplier));
-        }
-    }
+   @Inject(
+      method = {"method_3196"},
+      at = {@At("RETURN")},
+      cancellable = true
+   )
+   private void nightshade$zoom(Camera camera, float tickDelta, boolean changingFov, CallbackInfoReturnable<Float> cir) {
+      double multiplier = Zoom.fovMultiplier();
+      if (multiplier != 1.0) {
+         cir.setReturnValue((float)(cir.getReturnValueF() * multiplier));
+      }
+   }
 
-    /** Target (1.21.11): the single options.damageTiltStrength().get() read inside private void bobHurt(PoseStack, float). */
-    @ModifyExpressionValue(method = "bobHurt",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/OptionInstance;get()Ljava/lang/Object;"))
-    private Object nightshade$scaleHurtTilt(Object original) {
-        double multiplier = NoHurtCam.multiplier();
-        if (multiplier == 1.0 || !(original instanceof Double strength)) {
-            return original;
-        }
-        return strength * multiplier;
-    }
+   @ModifyExpressionValue(
+      method = {"method_3198"},
+      at = {@At(
+         value = "INVOKE",
+         target = "Lnet/minecraft/class_7172;method_41753()Ljava/lang/Object;"
+      )}
+   )
+   private Object nightshade$scaleHurtTilt(Object original) {
+      double multiplier = NoHurtCam.multiplier();
+      return multiplier != 1.0 && original instanceof Double strength ? strength * multiplier : original;
+   }
 }

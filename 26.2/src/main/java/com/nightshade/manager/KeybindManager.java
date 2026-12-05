@@ -8,199 +8,184 @@ import com.nightshade.input.Keybind;
 import com.nightshade.module.BindMode;
 import com.nightshade.module.Module;
 import com.nightshade.module.interfaces.ClickGuiModule;
-import org.lwjgl.glfw.GLFW;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
+import org.lwjgl.glfw.GLFW;
 
-/**
- * Dispatches key and mouse input to module keybinds. Supports toggle and hold modes, keyboard and mouse binds,
- * conflict detection with a configurable policy, clearing and reassignment.
- */
 public final class KeybindManager {
-    public enum ConflictMode {
-        /** Allow duplicate binds and show a warning. */
-        WARN,
-        /** Assigning a bind removes it from any other module. */
-        REPLACE
-    }
+   private final ClientManager client;
+   private final Minecraft mc = Minecraft.getInstance();
+   private final Set<Module> heldByBind = new HashSet<>();
+   private static int lastDispatchedKey = -1;
+   private static long lastDispatchedAt;
 
-    private final ClientManager client;
-    private final Minecraft mc = Minecraft.getInstance();
-    /** HOLD-mode modules that were enabled by pressing their bind (only these are auto-released). */
-    private final Set<Module> heldByBind = new HashSet<>();
+   public KeybindManager(ClientManager client) {
+      this.client = client;
+   }
 
-    public KeybindManager(ClientManager client) {
-        this.client = client;
-    }
+   public void init() {
+      this.client.events().subscribe(KeyEvent.class, this::onKey, this);
+      this.client.events().subscribe(MouseButtonEvent.class, this::onMouse, this);
+      this.client.events().subscribe(TickEvent.Post.class, event -> this.releaseStaleHolds(), this);
+   }
 
-    public void init() {
-        client.events().subscribe(KeyEvent.class, this::onKey, this);
-        client.events().subscribe(MouseButtonEvent.class, this::onMouse, this);
-        client.events().subscribe(TickEvent.Post.class, event -> releaseStaleHolds(), this);
-    }
-
-    private void onKey(KeyEvent event) {
-        if (event.key() == GLFW.GLFW_KEY_UNKNOWN) {
-            return;
-        }
-        if (event.action() == GLFW.GLFW_PRESS) {
-            if (canTrigger() && !InputConstants.isKeyDown(mc.getWindow(), GLFW.GLFW_KEY_F3)) {
-                dispatchPress(Keybind.Type.KEY, event.key());
+   private void onKey(KeyEvent event) {
+      if (event.key() != -1) {
+         if (event.action() == 1) {
+            if (this.canTrigger() && !InputConstants.isKeyDown(this.mc.getWindow(), 292)) {
+               this.dispatchPress(Keybind.Type.KEY, event.key());
             }
-        } else if (event.action() == GLFW.GLFW_RELEASE) {
-            dispatchRelease(Keybind.Type.KEY, event.key());
-        }
-    }
+         } else if (event.action() == 0) {
+            this.dispatchRelease(Keybind.Type.KEY, event.key());
+         }
+      }
+   }
 
-    private void onMouse(MouseButtonEvent event) {
-        if (event.action() == GLFW.GLFW_PRESS) {
-            if (canTrigger()) {
-                dispatchPress(Keybind.Type.MOUSE, event.button());
+   private void onMouse(MouseButtonEvent event) {
+      if (event.action() == 1) {
+         if (this.canTrigger()) {
+            this.dispatchPress(Keybind.Type.MOUSE, event.button());
+         }
+      } else if (event.action() == 0) {
+         this.dispatchRelease(Keybind.Type.MOUSE, event.button());
+      }
+   }
+
+   private boolean canTrigger() {
+      return this.mc.gui.screen() == null && this.mc.gui.overlay() == null;
+   }
+
+   public static boolean wasJustPressed(int key) {
+      return key == lastDispatchedKey && System.currentTimeMillis() - lastDispatchedAt < 500L;
+   }
+
+   private void dispatchPress(Keybind.Type type, int code) {
+      if (type == Keybind.Type.KEY) {
+         lastDispatchedKey = code;
+         lastDispatchedAt = System.currentTimeMillis();
+      }
+
+      for (Module module : this.matching(type, code)) {
+         if (!module.isToggleable()) {
+            try {
+               module.onAction();
+            } catch (Throwable var6) {
+               this.client.modules().handleModuleFailure(module, var6);
             }
-        } else if (event.action() == GLFW.GLFW_RELEASE) {
-            dispatchRelease(Keybind.Type.MOUSE, event.button());
-        }
-    }
-
-    /** Binds only fire in-game with no screen open, so typing in chat or menus never toggles modules. */
-    private boolean canTrigger() {
-        return mc.gui.screen() == null && mc.gui.overlay() == null;
-    }
-
-    /** Key whose press is being dispatched right now (screens opened by a bind use it to ignore that same press). */
-    private static int lastDispatchedKey = -1;
-    private static long lastDispatchedAt;
-
-    /** True if {@code key} was dispatched as a bind press within the last half second. */
-    public static boolean wasJustPressed(int key) {
-        return key == lastDispatchedKey && System.currentTimeMillis() - lastDispatchedAt < 500L;
-    }
-
-    private void dispatchPress(Keybind.Type type, int code) {
-        if (type == Keybind.Type.KEY) {
-            lastDispatchedKey = code;
-            lastDispatchedAt = System.currentTimeMillis();
-        }
-        for (Module module : matching(type, code)) {
-            if (!module.isToggleable()) {
-                try {
-                    module.onAction();
-                } catch (Throwable t) {
-                    client.modules().handleModuleFailure(module, t);
-                }
-            } else if (module.getBindMode() == BindMode.HOLD) {
-                if (!module.isEnabled() && client.modules().setEnabled(module, true)) {
-                    heldByBind.add(module);
-                }
-            } else {
-                client.modules().toggle(module);
+         } else if (module.getBindMode() == BindMode.HOLD) {
+            if (!module.isEnabled() && this.client.modules().setEnabled(module, true)) {
+               this.heldByBind.add(module);
             }
-        }
-    }
+         } else {
+            this.client.modules().toggle(module);
+         }
+      }
+   }
 
-    private void dispatchRelease(Keybind.Type type, int code) {
-        for (Module module : matching(type, code)) {
-            if (heldByBind.remove(module) && module.isEnabled()) {
-                client.modules().setEnabled(module, false);
-            }
-        }
-    }
+   private void dispatchRelease(Keybind.Type type, int code) {
+      for (Module module : this.matching(type, code)) {
+         if (this.heldByBind.remove(module) && module.isEnabled()) {
+            this.client.modules().setEnabled(module, false);
+         }
+      }
+   }
 
-    /**
-     * Releases hold binds whose key is no longer physically down, e.g. when the key was released while the window
-     * was unfocused and GLFW never delivered the release event.
-     */
-    private void releaseStaleHolds() {
-        if (heldByBind.isEmpty()) {
-            return;
-        }
-        Iterator<Module> iterator = heldByBind.iterator();
-        while (iterator.hasNext()) {
+   private void releaseStaleHolds() {
+      if (!this.heldByBind.isEmpty()) {
+         Iterator<Module> iterator = this.heldByBind.iterator();
+
+         while (iterator.hasNext()) {
             Module module = iterator.next();
             if (!module.isEnabled()) {
-                iterator.remove();
-            } else if (!isPhysicallyDown(module.getKeybind())) {
-                iterator.remove();
-                client.modules().setEnabled(module, false);
+               iterator.remove();
+            } else if (!this.isPhysicallyDown(module.getKeybind())) {
+               iterator.remove();
+               this.client.modules().setEnabled(module, false);
             }
-        }
-    }
+         }
+      }
+   }
 
-    public boolean isPhysicallyDown(Keybind bind) {
-        long handle = mc.getWindow().handle();
-        return switch (bind.type()) {
-            case KEY -> InputConstants.isKeyDown(mc.getWindow(), bind.code());
-            case MOUSE -> GLFW.glfwGetMouseButton(handle, bind.code()) == GLFW.GLFW_PRESS;
-            case NONE -> false;
-        };
-    }
+   public boolean isPhysicallyDown(Keybind bind) {
+      long handle = this.mc.getWindow().handle();
 
-    private List<Module> matching(Keybind.Type type, int code) {
-        List<Module> result = new ArrayList<>(2);
-        for (Module module : client.modules().getModules()) {
-            Keybind bind = module.getKeybind();
-            if (bind.type() == type && bind.code() == code) {
-                result.add(module);
-            }
-        }
-        return result;
-    }
+      return switch (bind.type()) {
+         case KEY -> InputConstants.isKeyDown(this.mc.getWindow(), bind.code());
+         case MOUSE -> GLFW.glfwGetMouseButton(handle, bind.code()) == 1;
+         case NONE -> false;
+      };
+   }
 
-    // ------------------------------------------------------------------ assignment
+   private List<Module> matching(Keybind.Type type, int code) {
+      List<Module> result = new ArrayList<>(2);
 
-    public ConflictMode conflictMode() {
-        ClickGuiModule gui = client.modules().get(ClickGuiModule.class);
-        return gui != null && gui.replaceConflictingBinds() ? ConflictMode.REPLACE : ConflictMode.WARN;
-    }
+      for (Module module : this.client.modules().getModules()) {
+         Keybind bind = module.getKeybind();
+         if (bind.type() == type && bind.code() == code) {
+            result.add(module);
+         }
+      }
 
-    /** Modules other than {@code module} that share its current bind. */
-    public List<Module> getConflicts(Module module) {
-        return getConflicts(module, module.getKeybind());
-    }
+      return result;
+   }
 
-    public List<Module> getConflicts(Module module, Keybind bind) {
-        List<Module> result = new ArrayList<>();
-        if (!bind.isBound()) {
-            return result;
-        }
-        for (Module other : client.modules().getModules()) {
+   public KeybindManager.ConflictMode conflictMode() {
+      ClickGuiModule gui = this.client.modules().get(ClickGuiModule.class);
+      return gui != null && gui.replaceConflictingBinds() ? KeybindManager.ConflictMode.REPLACE : KeybindManager.ConflictMode.WARN;
+   }
+
+   public List<Module> getConflicts(Module module) {
+      return this.getConflicts(module, module.getKeybind());
+   }
+
+   public List<Module> getConflicts(Module module, Keybind bind) {
+      List<Module> result = new ArrayList<>();
+      if (!bind.isBound()) {
+         return result;
+      } else {
+         for (Module other : this.client.modules().getModules()) {
             if (other != module && other.getKeybind().equals(bind)) {
-                result.add(other);
+               result.add(other);
             }
-        }
-        return result;
-    }
+         }
 
-    /**
-     * Assigns a bind applying the conflict policy. Returns the modules that still share the bind afterwards
-     * (empty in REPLACE mode).
-     */
-    public List<Module> assign(Module module, Keybind bind) {
-        Keybind target = bind == null ? Keybind.NONE : bind;
-        List<Module> conflicts = getConflicts(module, target);
-        if (!conflicts.isEmpty() && conflictMode() == ConflictMode.REPLACE) {
-            for (Module other : conflicts) {
-                other.setKeybindRaw(Keybind.NONE);
-                other.markDirty();
-                client.notifications().info("Keybind", target.displayName() + " removed from " + other.getName());
-            }
-            conflicts.clear();
-        } else if (!conflicts.isEmpty()) {
-            client.notifications().warn("Keybind conflict", target.displayName() + " is also bound to " + conflicts.get(0).getName());
-        }
-        if (!module.getKeybind().equals(target)) {
-            module.setKeybindRaw(target);
-            module.markDirty();
-        }
-        return conflicts;
-    }
+         return result;
+      }
+   }
 
-    public void clear(Module module) {
-        assign(module, Keybind.NONE);
-    }
+   public List<Module> assign(Module module, Keybind bind) {
+      Keybind target = bind == null ? Keybind.NONE : bind;
+      List<Module> conflicts = this.getConflicts(module, target);
+      if (!conflicts.isEmpty() && this.conflictMode() == KeybindManager.ConflictMode.REPLACE) {
+         for (Module other : conflicts) {
+            other.setKeybindRaw(Keybind.NONE);
+            other.markDirty();
+            this.client.notifications().info("Keybind", target.displayName() + " removed from " + other.getName());
+         }
+
+         conflicts.clear();
+      } else if (!conflicts.isEmpty()) {
+         this.client.notifications().warn("Keybind conflict", target.displayName() + " is also bound to " + conflicts.get(0).getName());
+      }
+
+      if (!module.getKeybind().equals(target)) {
+         module.setKeybindRaw(target);
+         module.markDirty();
+      }
+
+      return conflicts;
+   }
+
+   public void clear(Module module) {
+      this.assign(module, Keybind.NONE);
+   }
+
+   public static enum ConflictMode {
+      WARN,
+      REPLACE;
+   }
 }

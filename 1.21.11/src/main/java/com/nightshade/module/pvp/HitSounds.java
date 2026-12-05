@@ -1,6 +1,5 @@
 package com.nightshade.module.pvp;
 
-import com.nightshade.util.EffectProbe;
 import com.nightshade.event.events.HitLandedEvent;
 import com.nightshade.event.events.TickEvent;
 import com.nightshade.module.Module;
@@ -8,55 +7,57 @@ import com.nightshade.module.ModuleCategory;
 import com.nightshade.module.setting.BooleanSetting;
 import com.nightshade.module.setting.ModeSetting;
 import com.nightshade.module.setting.NumberSetting;
+import com.nightshade.util.EffectProbe;
 import com.nightshade.util.Sounds;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 
-/** Plays a sound (heard only by you) when the server confirms your hit, and optionally another when the target dies. */
 public final class HitSounds extends Module {
-    private final ModeSetting sound = add(new ModeSetting("Hit Sound", "Sound for a landed hit", "Ding", Sounds.NAMES));
-    private final NumberSetting volume = add(new NumberSetting("Volume", "Hit sound volume", 0.6, 0.05, 1.0, 0.05));
-    private final NumberSetting pitch = add(new NumberSetting("Pitch", "Hit sound pitch", 1.2, 0.5, 2.0, 0.05));
-    private final BooleanSetting playersOnly = add(new BooleanSetting("Players Only", "Only play for hits on players", false));
-    private final BooleanSetting killSound = add(new BooleanSetting("Kill Sound", "Play a sound when your target dies", true));
-    private final ModeSetting killType = add(new ModeSetting("Kill Sound Type", "Sound when the target dies", "Level Up", Sounds.NAMES)).visibleWhen(killSound::get);
+   private final ModeSetting sound = this.add(new ModeSetting("Hit Sound", "Sound for a landed hit", "Ding", Sounds.NAMES));
+   private final NumberSetting volume = this.add(new NumberSetting("Volume", "Hit sound volume", 0.6, 0.05, 1.0, 0.05));
+   private final NumberSetting pitch = this.add(new NumberSetting("Pitch", "Hit sound pitch", 1.2, 0.5, 2.0, 0.05));
+   private final BooleanSetting playersOnly = this.add(new BooleanSetting("Players Only", "Only play for hits on players", false));
+   private final BooleanSetting killSound = this.add(new BooleanSetting("Kill Sound", "Play a sound when your target dies", true));
+   private final ModeSetting killType = this.add(new ModeSetting("Kill Sound Type", "Sound when the target dies", "Level Up", Sounds.NAMES))
+      .visibleWhen(this.killSound::get);
+   private LivingEntity lastHit;
+   private int killWindow;
+   private int hits;
 
-    private LivingEntity lastHit;
-    private int killWindow;
-    private int hits;
+   public HitSounds() {
+      super("Hit Sounds", "Plays a sound when your hits land", ModuleCategory.PVP);
+      this.listen(HitLandedEvent.class, event -> {
+         LivingEntity target = event.target();
+         if (!this.playersOnly.get() || target instanceof Player) {
+            Sounds.play(this.sound.get(), this.volume.get().floatValue(), this.pitch.get().floatValue());
+            this.hits++;
+            EffectProbe.hit("Hit Sounds");
+            this.lastHit = target;
+            this.killWindow = 30;
+         }
+      });
+      this.listen(TickEvent.Post.class, event -> this.tick());
+   }
 
-    public HitSounds() {
-        super("Hit Sounds", "Plays a sound when your hits land", ModuleCategory.PVP);
-        listen(HitLandedEvent.class, event -> {
-            LivingEntity target = event.target();
-            if (!playersOnly.get() || target instanceof net.minecraft.world.entity.player.Player) {
-                Sounds.play(sound.get(), volume.get().floatValue(), pitch.get().floatValue());
-                hits++;
-                EffectProbe.hit("Hit Sounds");
-                lastHit = target;
-                killWindow = 30;
+   private void tick() {
+      if (this.lastHit != null) {
+         if (!this.killSound.get() || !this.lastHit.isDeadOrDying() && !(this.lastHit.getHealth() <= 0.0F)) {
+            if (--this.killWindow <= 0) {
+               this.lastHit = null;
             }
-        });
-        listen(TickEvent.Post.class, event -> tick());
-    }
+         } else {
+            Sounds.play(this.killType.get(), this.volume.get().floatValue(), 1.0F);
+            this.lastHit = null;
+         }
+      }
+   }
 
-    private void tick() {
-        if (lastHit != null) {
-            if (killSound.get() && (lastHit.isDeadOrDying() || lastHit.getHealth() <= 0f)) {
-                Sounds.play(killType.get(), volume.get().floatValue(), 1f);
-                lastHit = null;
-            } else if (--killWindow <= 0) {
-                lastHit = null;
-            }
-        }
-    }
+   public int hitsPlayed() {
+      return this.hits;
+   }
 
-    /** Number of confirmed hit sounds played (exposed for tests). */
-    public int hitsPlayed() {
-        return hits;
-    }
-
-    @Override
-    protected void onDisable() {
-        lastHit = null;
-    }
+   @Override
+   protected void onDisable() {
+      this.lastHit = null;
+   }
 }

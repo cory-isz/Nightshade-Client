@@ -1,18 +1,17 @@
 package com.nightshade.event;
 
-/** Base for events whose default behaviour can be suppressed by a listener. */
 public abstract class Cancellable {
-    private boolean cancelled;
+   private boolean cancelled;
 
-    public boolean isCancelled() {
-        return cancelled;
-    }
+   public boolean isCancelled() {
+      return this.cancelled;
+   }
 
-    public void cancel() {
-        cancelled = true;
-    }
+   public void cancel() {
+      this.cancelled = true;
+   }
 
-    protected void resetCancelled() {
-        cancelled = false;
-    }
+   protected void resetCancelled() {
+      this.cancelled = false;
+   }
 }

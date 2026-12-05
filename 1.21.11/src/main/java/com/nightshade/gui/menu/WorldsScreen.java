@@ -1,8 +1,11 @@
 package com.nightshade.gui.menu;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.nightshade.NightshadeClient;
+import com.nightshade.gui.GuiDraw;
 import com.nightshade.gui.widget.NsButton;
 import com.nightshade.module.interfaces.Notifications;
+import com.nightshade.render.Animation;
 import com.nightshade.render.ColorUtil;
 import com.nightshade.render.Fonts;
 import com.nightshade.render.Fx;
@@ -11,6 +14,15 @@ import com.nightshade.render.PixelIcons;
 import com.nightshade.render.RenderUtil;
 import com.nightshade.render.Theme;
 import com.nightshade.util.Log;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.text.DateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -22,435 +34,477 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import net.minecraft.world.level.storage.LevelSummary;
+import net.minecraft.world.level.storage.LevelStorageSource.LevelStorageAccess;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
 
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.text.DateFormat;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-
-/** Nightshade singleplayer screen: your worlds as cards on the menu background, with play / create / edit / delete. */
 public final class WorldsScreen extends NsMenuScreen {
-    private static final int ROW_H = 40;
-    private static final int GAP = 4;
+   private static final int ROW_H = 40;
+   private static final int GAP = 4;
+   @Nullable
+   private final Screen parent;
+   private final List<LevelSummary> worlds = new ArrayList<>();
+   private final Map<String, FaviconTexture> icons = new HashMap<>();
+   private final Map<String, Animation> hover = new HashMap<>();
+   private final Animation scroll = new Animation(18.0F, 0.0F);
+   private double scrollTarget;
+   private LevelSummary selected;
+   private boolean loading = true;
+   private String error;
+   private EditBox search;
+   private long lastClick;
+   private long openedAt = System.nanoTime();
+   private final NsButton play = new NsButton("Play", NsButton.Style.PRIMARY, this::playSelected);
+   private final NsButton create = new NsButton("Create New", NsButton.Style.SECONDARY, this::createNew);
+   private final NsButton edit = new NsButton("Edit", NsButton.Style.SECONDARY, this::editSelected);
+   private final NsButton delete = new NsButton("Delete", NsButton.Style.GHOST, this::deleteSelected);
+   private final NsButton back = new NsButton("Back", NsButton.Style.GHOST, this::onClose);
+   private int px1;
+   private int py1;
+   private int px2;
+   private int py2;
+   private int listTop;
+   private int listBottom;
 
-    @Nullable
-    private final Screen parent;
-    private final List<LevelSummary> worlds = new ArrayList<>();
-    private final Map<String, FaviconTexture> icons = new HashMap<>();
-    private final Map<String, com.nightshade.render.Animation> hover = new HashMap<>();
-    private final com.nightshade.render.Animation scroll = new com.nightshade.render.Animation(18f, 0f);
-    private double scrollTarget;
-    private LevelSummary selected;
-    private boolean loading = true;
-    private String error;
-    private EditBox search;
-    private long lastClick;
-    private long openedAt = System.nanoTime();
+   public WorldsScreen(@Nullable Screen parent) {
+      super(Component.literal("Singleplayer"));
+      this.parent = parent;
+   }
 
-    private final NsButton play = new NsButton("Play", NsButton.Style.PRIMARY, this::playSelected);
-    private final NsButton create = new NsButton("Create New", NsButton.Style.SECONDARY, this::createNew);
-    private final NsButton edit = new NsButton("Edit", NsButton.Style.SECONDARY, this::editSelected);
-    private final NsButton delete = new NsButton("Delete", NsButton.Style.GHOST, this::deleteSelected);
-    private final NsButton back = new NsButton("Back", NsButton.Style.GHOST, this::onClose);
+   protected void init() {
+      this.layout();
+      this.search = new EditBox(this.font, this.px2 - 150, this.py1 + 13, 132, 14, Component.literal("Search"));
+      this.search.setBordered(false);
+      this.search.setTextColor(-1906960);
+      this.search.setHint(Component.literal("Search worlds..."));
+      this.search.setResponder(text -> {
+         this.scrollTarget = 0.0;
+         this.pickFirstVisible();
+      });
+      this.addWidget(this.search);
+      this.reload();
+   }
 
-    private int px1;
-    private int py1;
-    private int px2;
-    private int py2;
-    private int listTop;
-    private int listBottom;
+   public void added() {
+      super.added();
+      this.openedAt = System.nanoTime();
+   }
 
-    public WorldsScreen(@Nullable Screen parent) {
-        super(Component.literal("Singleplayer"));
-        this.parent = parent;
-    }
+   private void layout() {
+      int w = Math.min(this.width - 32, 600);
+      int h = this.height - 4;
+      this.px1 = (this.width - w) / 2;
+      this.px2 = this.px1 + w;
+      this.py1 = 2;
+      this.py2 = this.py1 + h;
+      this.listTop = this.py1 + 40;
+      this.listBottom = this.py2 - 32;
+      if (this.search != null) {
+         this.search.setX(this.px2 - 150);
+         this.search.setY(this.py1 + 13);
+      }
+   }
 
-    @Override
-    protected void init() {
-        layout();
-        search = new EditBox(font, px2 - 150, py1 + 13, 132, 14, Component.literal("Search"));
-        search.setBordered(false);
-        search.setTextColor(Theme.TEXT);
-        search.setHint(Component.literal("Search worlds..."));
-        search.setResponder(text -> {
-            scrollTarget = 0;
-            pickFirstVisible();
-        });
-        addWidget(search);
-        reload();
-    }
+   private void reload() {
+      this.loading = true;
+      this.error = null;
+      LevelStorageSource source = this.minecraft.getLevelSource();
 
-    @Override
-    public void added() {
-        super.added();
-        openedAt = System.nanoTime();
-    }
+      try {
+         source.loadLevelSummaries(source.findLevelCandidates()).whenComplete((list, failure) -> this.minecraft.execute(() -> {
+            this.loading = false;
+            if (failure != null) {
+               this.error = "Could not read your worlds: " + failure.getMessage();
+            } else {
+               this.worlds.clear();
+               this.worlds.addAll(list);
+               this.worlds.sort((a, b) -> Long.compare(b.getLastPlayed(), a.getLastPlayed()));
+               if (this.selected == null || this.worlds.stream().noneMatch(w -> w.getLevelId().equals(this.selected.getLevelId()))) {
+                  this.selected = null;
+                  this.pickFirstVisible();
+               }
+            }
+         }));
+      } catch (Exception var3) {
+         this.loading = false;
+         this.error = "Could not read your worlds: " + var3.getMessage();
+      }
+   }
 
-    private void layout() {
-        int w = Math.min(width - 32, 600);
-        int h = height - 4;
-        px1 = (width - w) / 2;
-        px2 = px1 + w;
-        py1 = 2;
-        py2 = py1 + h;
-        listTop = py1 + 40;
-        listBottom = py2 - 32;
-        if (search != null) {
-            search.setX(px2 - 150);
-            search.setY(py1 + 13);
-        }
-    }
+   private List<LevelSummary> visible() {
+      String q = this.search == null ? "" : this.search.getValue().trim().toLowerCase(Locale.ROOT);
+      if (q.isEmpty()) {
+         return this.worlds;
+      } else {
+         List<LevelSummary> out = new ArrayList<>();
 
-    private void reload() {
-        loading = true;
-        error = null;
-        LevelStorageSource source = minecraft.getLevelSource();
-        try {
-            source.loadLevelSummaries(source.findLevelCandidates()).whenComplete((list, failure) -> minecraft.execute(() -> {
-                loading = false;
-                if (failure != null) {
-                    error = "Could not read your worlds: " + failure.getMessage();
-                    return;
-                }
-                worlds.clear();
-                worlds.addAll(list);
-                worlds.sort((a, b) -> Long.compare(b.getLastPlayed(), a.getLastPlayed()));
-                if (selected == null || worlds.stream().noneMatch(w -> w.getLevelId().equals(selected.getLevelId()))) {
-                    selected = null;
-                    pickFirstVisible();
-                }
-            }));
-        } catch (Exception e) {
-            loading = false;
-            error = "Could not read your worlds: " + e.getMessage();
-        }
-    }
-
-    private List<LevelSummary> visible() {
-        String q = search == null ? "" : search.getValue().trim().toLowerCase(Locale.ROOT);
-        if (q.isEmpty()) {
-            return worlds;
-        }
-        List<LevelSummary> out = new ArrayList<>();
-        for (LevelSummary w : worlds) {
+         for (LevelSummary w : this.worlds) {
             if (w.getLevelName().toLowerCase(Locale.ROOT).contains(q) || w.getLevelId().toLowerCase(Locale.ROOT).contains(q)) {
-                out.add(w);
+               out.add(w);
             }
-        }
-        return out;
-    }
+         }
 
-    private void pickFirstVisible() {
-        List<LevelSummary> v = visible();
-        selected = v.isEmpty() ? null : v.get(0);
-    }
+         return out;
+      }
+   }
 
-    // ------------------------------------------------------------------ actions
+   private void pickFirstVisible() {
+      List<LevelSummary> v = this.visible();
+      this.selected = v.isEmpty() ? null : v.get(0);
+   }
 
-    private void playSelected() {
-        if (selected != null && !selected.isDisabled()) {
-            minecraft.createWorldOpenFlows().openWorld(selected.getLevelId(), () -> minecraft.setScreen(this));
-        }
-    }
+   private void playSelected() {
+      if (this.selected != null && !this.selected.isDisabled()) {
+         this.minecraft.createWorldOpenFlows().openWorld(this.selected.getLevelId(), () -> this.minecraft.setScreen(this));
+      }
+   }
 
-    private void createNew() {
-        CreateWorldScreen.openFresh(minecraft, () -> minecraft.setScreen(this));
-    }
+   private void createNew() {
+      CreateWorldScreen.openFresh(this.minecraft, () -> this.minecraft.setScreen(this));
+   }
 
-    private void editSelected() {
-        if (selected == null) {
-            return;
-        }
-        String id = selected.getLevelId();
-        try {
-            LevelStorageSource.LevelStorageAccess access = minecraft.getLevelSource().createAccess(id);
-            minecraft.setScreen(EditWorldScreen.create(minecraft, access, changed -> {
-                try {
-                    access.close();
-                } catch (Exception ignored) {
-                    // already closed
-                }
-                reload();
-                minecraft.setScreen(this);
+   private void editSelected() {
+      if (this.selected != null) {
+         String id = this.selected.getLevelId();
+
+         try {
+            LevelStorageAccess access = this.minecraft.getLevelSource().createAccess(id);
+            this.minecraft.setScreen(EditWorldScreen.create(this.minecraft, access, changed -> {
+               try {
+                  access.close();
+               } catch (Exception var4) {
+               }
+
+               this.reload();
+               this.minecraft.setScreen(this);
             }));
-        } catch (Exception e) {
-            Log.warn("Cannot edit world {}: {}", id, e.toString());
-            com.nightshade.NightshadeClient.client().notifications().error("Worlds", "Cannot edit " + selected.getLevelName() + ": " + e.getMessage());
-        }
-    }
+         } catch (Exception var3) {
+            Log.warn("Cannot edit world {}: {}", id, var3.toString());
+            NightshadeClient.client().notifications().error("Worlds", "Cannot edit " + this.selected.getLevelName() + ": " + var3.getMessage());
+         }
+      }
+   }
 
-    private void deleteSelected() {
-        if (selected == null) {
-            return;
-        }
-        LevelSummary world = selected;
-        minecraft.setScreen(new ConfirmScreen(confirmed -> {
-            if (confirmed) {
-                try (LevelStorageSource.LevelStorageAccess access = minecraft.getLevelSource().createAccess(world.getLevelId())) {
-                    access.deleteLevel();
-                    com.nightshade.NightshadeClient.client().notifications().info("Worlds", "Deleted " + world.getLevelName());
-                } catch (Exception e) {
-                    com.nightshade.NightshadeClient.client().notifications().error("Worlds", "Could not delete: " + e.getMessage());
-                }
-                selected = null;
-                reload();
-            }
-            minecraft.setScreen(this);
-        }, Component.literal("Delete \"" + world.getLevelName() + "\"?"),
-                Component.literal("This world will be lost forever (a long time!)"),
-                Component.literal("Delete"), Component.literal("Cancel")));
-    }
+   private void deleteSelected() {
+      if (this.selected != null) {
+         LevelSummary world = this.selected;
+         this.minecraft
+            .setScreen(
+               new ConfirmScreen(
+                  confirmed -> {
+                     if (confirmed) {
+                        try {
+                           LevelStorageAccess access = this.minecraft.getLevelSource().createAccess(world.getLevelId());
 
-    @Override
-    public void onClose() {
-        minecraft.setScreen(parent);
-    }
+                           try {
+                              access.deleteLevel();
+                              NightshadeClient.client().notifications().info("Worlds", "Deleted " + world.getLevelName());
+                           } catch (Throwable var7) {
+                              if (access != null) {
+                                 try {
+                                    access.close();
+                                 } catch (Throwable var6) {
+                                    var7.addSuppressed(var6);
+                                 }
+                              }
 
-    @Override
-    public void removed() {
-        icons.values().forEach(icon -> {
-            if (!icon.isClosed()) {
-                icon.close(); // 26.3 throws when an icon is closed twice
-            }
-        });
-        icons.clear();
-        super.removed();
-    }
+                              throw var7;
+                           }
 
-    // ------------------------------------------------------------------ rendering
+                           if (access != null) {
+                              access.close();
+                           }
+                        } catch (Exception var8) {
+                           NightshadeClient.client().notifications().error("Worlds", "Could not delete: " + var8.getMessage());
+                        }
 
-    @Nullable
-    private FaviconTexture icon(LevelSummary world) {
-        FaviconTexture icon = icons.get(world.getLevelId());
-        if (icon != null) {
-            return icon.isClosed() ? null : icon;
-        }
-        icon = FaviconTexture.forWorld(minecraft.getTextureManager(), world.getLevelId());
-        icons.put(world.getLevelId(), icon);
-        try {
+                        this.selected = null;
+                        this.reload();
+                     }
+
+                     this.minecraft.setScreen(this);
+                  },
+                  Component.literal("Delete \"" + world.getLevelName() + "\"?"),
+                  Component.literal("This world will be lost forever (a long time!)"),
+                  Component.literal("Delete"),
+                  Component.literal("Cancel")
+               )
+            );
+      }
+   }
+
+   public void onClose() {
+      this.minecraft.setScreen(this.parent);
+   }
+
+   public void removed() {
+      this.icons.values().forEach(icon -> {
+         if (!icon.isClosed()) {
+            icon.close();
+         }
+      });
+      this.icons.clear();
+      super.removed();
+   }
+
+   @Nullable
+   private FaviconTexture icon(LevelSummary world) {
+      FaviconTexture icon = this.icons.get(world.getLevelId());
+      if (icon != null) {
+         return icon.isClosed() ? null : icon;
+      } else {
+         icon = FaviconTexture.forWorld(this.minecraft.getTextureManager(), world.getLevelId());
+         this.icons.put(world.getLevelId(), icon);
+
+         try {
             if (world.getIcon() != null && Files.isRegularFile(world.getIcon())) {
-                try (InputStream in = Files.newInputStream(world.getIcon())) {
-                    icon.upload(NativeImage.read(in));
-                }
-                return icon;
+               try (InputStream in = Files.newInputStream(world.getIcon())) {
+                  icon.upload(NativeImage.read(in));
+               }
+
+               return icon;
             }
-        } catch (Exception e) {
-            Log.warn("World icon of {} unreadable: {}", world.getLevelId(), e.toString());
-        }
-        icon.close();
-        return null;
-    }
+         } catch (Exception var8) {
+            Log.warn("World icon of {} unreadable: {}", world.getLevelId(), var8.toString());
+         }
 
-    @Override
-    public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
-        layout();
-        float a = Fx.easeOutCubic(((System.nanoTime() - openedAt) / 1_000_000_000f) / 0.35f);
-        int lift = Math.round((1f - a) * 12f);
-        ctx.pose().pushMatrix();
-        ctx.pose().translate(0, lift);
-        int accent = MenuBackground.accent();
-        renderPage(ctx, px1, px2);
+         icon.close();
+         return null;
+      }
+   }
 
-        // Header
-        RenderUtil.roundedRect(ctx, px1 + 12, py1 + 9, px1 + 34, py1 + 31, 5, ColorUtil.withAlpha(accent, 0x60));
-        PixelIcons.menu(ctx, PixelIcons.MENU_SINGLEPLAYER, px1 + 14, py1 + 11, 2, 0xFFE9E4FF, MenuBackground.accentLight());
-        Fonts.draw(ctx, "Singleplayer", px1 + 42, py1 + 11, Theme.TEXT, false);
-        Fonts.draw(ctx, loading ? "Loading worlds..." : worlds.size() + (worlds.size() == 1 ? " world" : " worlds"), px1 + 42, py1 + 22, Theme.TEXT_DIM, false);
-        RenderUtil.roundedRect(ctx, px2 - 160, py1 + 9, px2 - 12, py1 + 27, 5, search.isFocused() ? com.nightshade.render.Theme.tint(0xE0261848) : com.nightshade.render.Theme.tint(0x80140B24));
-        RenderUtil.roundedOutline(ctx, px2 - 160, py1 + 9, px2 - 12, py1 + 27, 5, search.isFocused() ? ColorUtil.withAlpha(accent, 0xD0) : 0x30FFFFFF);
-        PixelIcons.search(ctx, px2 - 156, py1 + 14, Theme.TEXT_DIM);
-        search.render(ctx, mouseX, mouseY - lift, delta);
+   public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+      this.layout();
+      float a = Fx.easeOutCubic((float)(System.nanoTime() - this.openedAt) / 1.0E9F / 0.35F);
+      int lift = Math.round((1.0F - a) * 12.0F);
+      ctx.pose().pushMatrix();
+      ctx.pose().translate(0.0F, lift);
+      int accent = MenuBackground.accent();
+      this.renderPage(ctx, this.px1, this.px2);
+      RenderUtil.roundedRect(ctx, this.px1 + 12, this.py1 + 9, this.px1 + 34, this.py1 + 31, 5, ColorUtil.withAlpha(accent, 96));
+      PixelIcons.menu(ctx, PixelIcons.MENU_SINGLEPLAYER, this.px1 + 14, this.py1 + 11, 2, -1448705, MenuBackground.accentLight());
+      Fonts.draw(ctx, "Singleplayer", this.px1 + 42, this.py1 + 11, -1906960, false);
+      Fonts.draw(
+         ctx,
+         this.loading ? "Loading worlds..." : this.worlds.size() + (this.worlds.size() == 1 ? " world" : " worlds"),
+         this.px1 + 42,
+         this.py1 + 22,
+         Theme.TEXT_DIM,
+         false
+      );
+      RenderUtil.roundedRect(
+         ctx, this.px2 - 160, this.py1 + 9, this.px2 - 12, this.py1 + 27, 5, this.search.isFocused() ? Theme.tint(-534374328) : Theme.tint(-2146170076)
+      );
+      RenderUtil.roundedOutline(
+         ctx, this.px2 - 160, this.py1 + 9, this.px2 - 12, this.py1 + 27, 5, this.search.isFocused() ? ColorUtil.withAlpha(accent, 208) : 822083583
+      );
+      PixelIcons.search(ctx, this.px2 - 156, this.py1 + 14, Theme.TEXT_DIM);
+      this.search.render(ctx, mouseX, mouseY - lift, delta);
+      String tooltip = this.renderList(ctx, mouseX, mouseY - lift, accent);
+      boolean has = this.selected != null;
+      this.play.enabled(has && !this.selected.isDisabled());
+      this.edit.enabled(has);
+      this.delete.enabled(has);
+      int by = this.py2 - 25;
+      int bw = (this.px2 - this.px1 - 24 - 24) / 5;
+      this.play.render(ctx, this.px1 + 12, by, bw, 17, mouseX, mouseY - lift);
+      this.create.render(ctx, this.px1 + 12 + bw + 6, by, bw, 17, mouseX, mouseY - lift);
+      this.edit.render(ctx, this.px1 + 12 + 2 * (bw + 6), by, bw, 17, mouseX, mouseY - lift);
+      this.delete.render(ctx, this.px1 + 12 + 3 * (bw + 6), by, bw, 17, mouseX, mouseY - lift);
+      this.back.render(ctx, this.px2 - 12 - bw, by, bw, 17, mouseX, mouseY - lift);
+      ctx.pose().popMatrix();
+      Notifications.renderIfEnabled(ctx);
+      if (tooltip != null) {
+         GuiDraw.tooltip(ctx, tooltip, mouseX, mouseY, this.width, this.height);
+      }
+   }
 
-        String tooltip = renderList(ctx, mouseX, mouseY - lift, accent);
+   private String renderList(GuiGraphics ctx, int mouseX, int mouseY, int accent) {
+      List<LevelSummary> list = this.visible();
+      int x1 = this.px1 + 12;
+      int x2 = this.px2 - 12;
+      int total = list.size() * 44;
+      double max = Math.max(0, total - (this.listBottom - this.listTop));
+      this.scrollTarget = Math.max(0.0, Math.min(max, this.scrollTarget));
+      int offset = Math.round(this.scroll.setTarget((float)this.scrollTarget).update());
+      String tooltip = null;
+      ctx.enableScissor(x1 - 2, this.listTop, x2 + 2, this.listBottom);
+      DateFormat format = DateFormat.getDateTimeInstance(2, 3);
 
-        // Actions
-        boolean has = selected != null;
-        play.enabled(has && !selected.isDisabled());
-        edit.enabled(has);
-        delete.enabled(has);
-        int by = py2 - 25;
-        int bw = (px2 - px1 - 24 - 4 * 6) / 5;
-        play.render(ctx, px1 + 12, by, bw, 17, mouseX, mouseY - lift);
-        create.render(ctx, px1 + 12 + (bw + 6), by, bw, 17, mouseX, mouseY - lift);
-        edit.render(ctx, px1 + 12 + 2 * (bw + 6), by, bw, 17, mouseX, mouseY - lift);
-        delete.render(ctx, px1 + 12 + 3 * (bw + 6), by, bw, 17, mouseX, mouseY - lift);
-        back.render(ctx, px2 - 12 - bw, by, bw, 17, mouseX, mouseY - lift);
-        ctx.pose().popMatrix();
-        Notifications.renderIfEnabled(ctx);
-        if (tooltip != null) {
-            com.nightshade.gui.GuiDraw.tooltip(ctx, tooltip, mouseX, mouseY, width, height);
-        }
-    }
-
-    private String renderList(GuiGraphics ctx, int mouseX, int mouseY, int accent) {
-        List<LevelSummary> list = visible();
-        int x1 = px1 + 12;
-        int x2 = px2 - 12;
-        int total = list.size() * (ROW_H + GAP);
-        double max = Math.max(0, total - (listBottom - listTop));
-        scrollTarget = Math.max(0, Math.min(max, scrollTarget));
-        int offset = Math.round(scroll.setTarget((float) scrollTarget).update());
-        String tooltip = null;
-        ctx.enableScissor(x1 - 2, listTop, x2 + 2, listBottom);
-        DateFormat format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT);
-        for (int i = 0; i < list.size(); i++) {
-            LevelSummary w = list.get(i);
-            int y = listTop + i * (ROW_H + GAP) - offset;
-            if (y + ROW_H < listTop || y > listBottom) {
-                continue;
-            }
-            boolean inside = mouseY >= listTop && mouseY < listBottom;
-            boolean hovered = inside && RenderUtil.isHovered(mouseX, mouseY, x1, y, x2, y + ROW_H);
-            float h = hover.computeIfAbsent(w.getLevelId(), k -> new com.nightshade.render.Animation(16f, 0f)).setTarget(hovered ? 1f : 0f).update();
-            boolean sel = selected != null && selected.getLevelId().equals(w.getLevelId());
-            int fill = sel ? com.nightshade.render.Theme.tint(0xE02A1A4C) : ColorUtil.lerp(0x80140B24, com.nightshade.render.Theme.tint(0xC0231740), h);
-            RenderUtil.roundedRect(ctx, x1, y, x2, y + ROW_H, 6, fill);
-            RenderUtil.roundedOutline(ctx, x1, y, x2, y + ROW_H, 6, sel ? ColorUtil.withAlpha(accent, 0xE0) : ColorUtil.lerp(0x20FFFFFF, ColorUtil.withAlpha(accent, 0x90), h));
+      for (int i = 0; i < list.size(); i++) {
+         LevelSummary w = list.get(i);
+         int y = this.listTop + i * 44 - offset;
+         if (y + 40 >= this.listTop && y <= this.listBottom) {
+            boolean inside = mouseY >= this.listTop && mouseY < this.listBottom;
+            boolean hovered = inside && RenderUtil.isHovered(mouseX, mouseY, x1, y, x2, y + 40);
+            float h = this.hover.computeIfAbsent(w.getLevelId(), k -> new Animation(16.0F, 0.0F)).setTarget(hovered ? 1.0F : 0.0F).update();
+            boolean sel = this.selected != null && this.selected.getLevelId().equals(w.getLevelId());
+            int fill = sel ? Theme.tint(-534111668) : ColorUtil.lerp(-2146170076, Theme.tint(-1071442112), h);
+            RenderUtil.roundedRect(ctx, x1, y, x2, y + 40, 6, fill);
+            RenderUtil.roundedOutline(
+               ctx, x1, y, x2, y + 40, 6, sel ? ColorUtil.withAlpha(accent, 224) : ColorUtil.lerp(553648127, ColorUtil.withAlpha(accent, 144), h)
+            );
             if (sel) {
-                RenderUtil.roundedRect(ctx, x1 + 2, y + 8, x1 + 4, y + ROW_H - 8, 1, accent);
+               RenderUtil.roundedRect(ctx, x1 + 2, y + 8, x1 + 4, y + 40 - 8, 1, accent);
             }
-            FaviconTexture icon = icon(w);
+
+            FaviconTexture icon = this.icon(w);
             int ix = x1 + 6;
             int iy = y + 4;
             if (icon != null) {
-                ctx.blit(RenderPipelines.GUI_TEXTURED, icon.textureLocation(), ix, iy, 0f, 0f, 32, 32, 32, 32);
+               ctx.blit(RenderPipelines.GUI_TEXTURED, icon.textureLocation(), ix, iy, 0.0F, 0.0F, 32, 32, 32, 32);
             } else {
-                RenderUtil.roundedRect(ctx, ix, iy, ix + 32, iy + 32, 4, ColorUtil.withAlpha(accent, 0x40));
-                PixelIcons.menu(ctx, PixelIcons.MENU_SINGLEPLAYER, ix + 7, iy + 7, 2, 0xFFE9E4FF, MenuBackground.accentLight());
+               RenderUtil.roundedRect(ctx, ix, iy, ix + 32, iy + 32, 4, ColorUtil.withAlpha(accent, 64));
+               PixelIcons.menu(ctx, PixelIcons.MENU_SINGLEPLAYER, ix + 7, iy + 7, 2, -1448705, MenuBackground.accentLight());
             }
+
             int tx = ix + 40;
-            Fonts.draw(ctx, Fonts.trim(w.getLevelName(), x2 - tx - 80), tx, y + 6, Theme.TEXT, false);
-            String when = w.getLastPlayed() > 0 ? format.format(new Date(w.getLastPlayed())) : "never played";
+            Fonts.draw(ctx, Fonts.trim(w.getLevelName(), x2 - tx - 80), tx, y + 6, -1906960, false);
+            String when = w.getLastPlayed() > 0L ? format.format(new Date(w.getLastPlayed())) : "never played";
             Fonts.draw(ctx, Fonts.trim(w.getLevelId() + "  ·  " + when, x2 - tx - 8), tx, y + 17, Theme.TEXT_DIM, false);
             String mode = w.isHardcore() ? "Hardcore" : capitalise(w.getGameMode().getName());
-            int bx = tx;
-            bx = badge(ctx, bx, y + 27, mode, w.isHardcore() ? 0xFFFF5C7A : accent);
+            int bx = this.badge(ctx, tx, y + 27, mode, w.isHardcore() ? -41862 : accent);
             if (w.hasCommands()) {
-                bx = badge(ctx, bx, y + 27, "Cheats", 0xFFFFC857);
+               bx = this.badge(ctx, bx, y + 27, "Cheats", -14249);
             }
-            badge(ctx, bx, y + 27, w.getWorldVersionName().getString(), com.nightshade.render.Theme.tint(0xFF8A8FA8));
+
+            this.badge(ctx, bx, y + 27, w.getWorldVersionName().getString(), Theme.tint(-7696472));
             if (w.isDisabled() || !w.isCompatible() || w.requiresManualConversion()) {
-                String info = w.getInfo().getString();
-                if (hovered) {
-                    tooltip = info;
-                }
-                Fonts.draw(ctx, "!", x2 - 12, y + 6, Theme.WARNING, false);
+               String info = w.getInfo().getString();
+               if (hovered) {
+                  tooltip = info;
+               }
+
+               Fonts.draw(ctx, "!", x2 - 12, y + 6, -14249, false);
             }
+
             if (hovered || sel) {
-                PixelIcons.menu(ctx, PixelIcons.MENU_PLAY, x2 - 16, y + (ROW_H - 9) / 2, 1, ColorUtil.withAlpha(MenuBackground.accentLight(), Math.round(255 * Math.max(h, sel ? 1f : 0f))), 0);
+               PixelIcons.menu(
+                  ctx,
+                  PixelIcons.MENU_PLAY,
+                  x2 - 16,
+                  y + 15,
+                  1,
+                  ColorUtil.withAlpha(MenuBackground.accentLight(), Math.round(255.0F * Math.max(h, sel ? 1.0F : 0.0F))),
+                  0
+               );
             }
-        }
-        ctx.disableScissor();
-        if (loading) {
-            Fonts.drawCentered(ctx, "Loading worlds...", (x1 + x2) / 2, listTop + 20, Theme.TEXT_DIM, false);
-        } else if (error != null) {
-            Fonts.drawCentered(ctx, Fonts.trim(error, x2 - x1 - 10), (x1 + x2) / 2, listTop + 20, Theme.DANGER, false);
-        } else if (list.isEmpty()) {
-            Fonts.drawCentered(ctx, worlds.isEmpty() ? "No worlds yet - press Create New" : "No worlds match", (x1 + x2) / 2, listTop + 20, Theme.TEXT_DIM, false);
-        }
-        if (max > 0) {
-            int trackH = listBottom - listTop;
-            int thumbH = Math.max(16, (int) (trackH * (trackH / (double) total)));
-            int thumbY = listTop + (int) ((trackH - thumbH) * (offset / max));
-            RenderUtil.roundedRect(ctx, x2 + 4, thumbY, x2 + 6, thumbY + thumbH, 1, ColorUtil.withAlpha(accent, 0x90));
-        }
-        return tooltip;
-    }
+         }
+      }
 
-    private int badge(GuiGraphics ctx, int x, int y, String text, int color) {
-        int w = Fonts.width(text) + 6;
-        RenderUtil.roundedRect(ctx, x, y - 1, x + w, y + 9, 3, ColorUtil.withAlpha(color, 0x45));
-        Fonts.draw(ctx, text, x + 3, y, ColorUtil.lerp(color, 0xFFFFFFFF, 0.55f), false);
-        return x + w + 4;
-    }
+      ctx.disableScissor();
+      if (this.loading) {
+         Fonts.drawCentered(ctx, "Loading worlds...", (x1 + x2) / 2, this.listTop + 20, Theme.TEXT_DIM, false);
+      } else if (this.error != null) {
+         Fonts.drawCentered(ctx, Fonts.trim(this.error, x2 - x1 - 10), (x1 + x2) / 2, this.listTop + 20, -41862, false);
+      } else if (list.isEmpty()) {
+         Fonts.drawCentered(
+            ctx, this.worlds.isEmpty() ? "No worlds yet - press Create New" : "No worlds match", (x1 + x2) / 2, this.listTop + 20, Theme.TEXT_DIM, false
+         );
+      }
 
-    private static String capitalise(String s) {
-        return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
-    }
+      if (max > 0.0) {
+         int trackH = this.listBottom - this.listTop;
+         int thumbH = Math.max(16, (int)(trackH * ((double)trackH / total)));
+         int thumbY = this.listTop + (int)((trackH - thumbH) * (offset / max));
+         RenderUtil.roundedRect(ctx, x2 + 4, thumbY, x2 + 6, thumbY + thumbH, 1, ColorUtil.withAlpha(accent, 144));
+      }
 
-    // ------------------------------------------------------------------ input
+      return tooltip;
+   }
 
-    @Override
-    protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
-        float a = Fx.easeOutCubic(((System.nanoTime() - openedAt) / 1_000_000_000f) / 0.35f);
-        mouseY -= Math.round((1f - a) * 12f);
-        if (play.click(mouseX, mouseY, button) || create.click(mouseX, mouseY, button) || edit.click(mouseX, mouseY, button)
-                || delete.click(mouseX, mouseY, button) || back.click(mouseX, mouseY, button)) {
+   private int badge(GuiGraphics ctx, int x, int y, String text, int color) {
+      int w = Fonts.width(text) + 6;
+      RenderUtil.roundedRect(ctx, x, y - 1, x + w, y + 9, 3, ColorUtil.withAlpha(color, 69));
+      Fonts.draw(ctx, text, x + 3, y, ColorUtil.lerp(color, -1, 0.55F), false);
+      return x + w + 4;
+   }
+
+   private static String capitalise(String s) {
+      return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+   }
+
+   @Override
+   protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
+      float a = Fx.easeOutCubic((float)(System.nanoTime() - this.openedAt) / 1.0E9F / 0.35F);
+      mouseY -= Math.round((1.0F - a) * 12.0F);
+      if (!this.play.click(mouseX, mouseY, button)
+         && !this.create.click(mouseX, mouseY, button)
+         && !this.edit.click(mouseX, mouseY, button)
+         && !this.delete.click(mouseX, mouseY, button)
+         && !this.back.click(mouseX, mouseY, button)) {
+         if (RenderUtil.isHovered(mouseX, mouseY, this.px2 - 160, this.py1 + 9, this.px2 - 12, this.py1 + 27)) {
+            this.setFocused(this.search);
+            this.search.setFocused(true);
             return true;
-        }
-        if (RenderUtil.isHovered(mouseX, mouseY, px2 - 160, py1 + 9, px2 - 12, py1 + 27)) {
-            setFocused(search);
-            search.setFocused(true);
-            return true;
-        }
-        search.setFocused(false);
-        if (button == 0 && mouseY >= listTop && mouseY < listBottom && mouseX >= px1 + 12 && mouseX < px2 - 12) {
-            int index = (int) ((mouseY - listTop + scroll.get()) / (ROW_H + GAP));
-            List<LevelSummary> list = visible();
-            if (index >= 0 && index < list.size()) {
-                LevelSummary clicked = list.get(index);
-                long now = System.currentTimeMillis();
-                boolean again = selected != null && selected.getLevelId().equals(clicked.getLevelId()) && now - lastClick < 350;
-                selected = clicked;
-                lastClick = now;
-                if (again) {
-                    playSelected();
-                }
-                return true;
+         } else {
+            this.search.setFocused(false);
+            if (button == 0 && mouseY >= this.listTop && mouseY < this.listBottom && mouseX >= this.px1 + 12 && mouseX < this.px2 - 12) {
+               int index = (int)((mouseY - this.listTop + this.scroll.get()) / 44.0);
+               List<LevelSummary> list = this.visible();
+               if (index >= 0 && index < list.size()) {
+                  LevelSummary clicked = list.get(index);
+                  long now = System.currentTimeMillis();
+                  boolean again = this.selected != null && this.selected.getLevelId().equals(clicked.getLevelId()) && now - this.lastClick < 350L;
+                  this.selected = clicked;
+                  this.lastClick = now;
+                  if (again) {
+                     this.playSelected();
+                  }
+
+                  return true;
+               }
             }
-        }
-        return false;
-    }
 
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        scrollTarget -= verticalAmount * 30;
-        return true;
-    }
+            return false;
+         }
+      } else {
+         return true;
+      }
+   }
 
-    @Override
-    protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-            playSelected();
-            return true;
-        }
-        if (!search.isFocused() && (keyCode == GLFW.GLFW_KEY_DOWN || keyCode == GLFW.GLFW_KEY_UP)) {
-            List<LevelSummary> list = visible();
-            int i = selected == null ? -1 : list.indexOf(selected);
-            i = Math.max(0, Math.min(list.size() - 1, i + (keyCode == GLFW.GLFW_KEY_DOWN ? 1 : -1)));
+   public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+      this.scrollTarget -= verticalAmount * 30.0;
+      return true;
+   }
+
+   @Override
+   protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
+      if (keyCode != 257 && keyCode != 335) {
+         if (!this.search.isFocused() && (keyCode == 264 || keyCode == 265)) {
+            List<LevelSummary> list = this.visible();
+            int i = this.selected == null ? -1 : list.indexOf(this.selected);
+            i = Math.max(0, Math.min(list.size() - 1, i + (keyCode == 264 ? 1 : -1)));
             if (!list.isEmpty()) {
-                selected = list.get(i);
+               this.selected = list.get(i);
             }
+
             return true;
-        }
-        return false;
-    }
+         } else {
+            return false;
+         }
+      } else {
+         this.playSelected();
+         return true;
+      }
+   }
 
-    /** Test hooks. */
-    public boolean loadingForTest() {
-        return loading;
-    }
+   public boolean loadingForTest() {
+      return this.loading;
+   }
 
-    public List<LevelSummary> worldsForTest() {
-        return worlds;
-    }
+   public List<LevelSummary> worldsForTest() {
+      return this.worlds;
+   }
 
-    public void selectForTest(String levelId) {
-        for (LevelSummary w : worlds) {
-            if (w.getLevelId().equals(levelId)) {
-                selected = w;
-            }
-        }
-    }
+   public void selectForTest(String levelId) {
+      for (LevelSummary w : this.worlds) {
+         if (w.getLevelId().equals(levelId)) {
+            this.selected = w;
+         }
+      }
+   }
 
-    public void playForTest() {
-        playSelected();
-    }
+   public void playForTest() {
+      this.playSelected();
+   }
 }

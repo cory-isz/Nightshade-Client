@@ -5,8 +5,8 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-@Mixin(OverlayTexture.class)
+@Mixin({OverlayTexture.class})
 public interface OverlayTextureAccessor {
-    @Accessor("texture")
-    DynamicTexture nightshade$getTexture();
+   @Accessor("texture")
+   DynamicTexture nightshade$getTexture();
 }

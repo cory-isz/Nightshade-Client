@@ -1,106 +1,92 @@
 package com.nightshade.module;
 
 import com.google.gson.JsonElement;
-
 import java.util.function.BooleanSupplier;
 
-/**
- * Base class for every configurable module value. Settings know their owning module so that any change is
- * persisted automatically through the ConfigManager's dirty tracking.
- */
 public abstract class ModuleSetting<T> {
-    private final String name;
-    private final String description;
-    private final T defaultValue;
-    protected T value;
-    private Module owner;
-    private BooleanSupplier visibility = () -> true;
-    private Runnable onChange = () -> {
-    };
+   private final String name;
+   private final String description;
+   private final T defaultValue;
+   protected T value;
+   private Module owner;
+   private BooleanSupplier visibility = () -> true;
+   private Runnable onChange = () -> {};
 
-    protected ModuleSetting(String name, String description, T defaultValue) {
-        this.name = name;
-        this.description = description;
-        this.defaultValue = defaultValue;
-        this.value = defaultValue;
-    }
+   protected ModuleSetting(String name, String description, T defaultValue) {
+      this.name = name;
+      this.description = description;
+      this.defaultValue = defaultValue;
+      this.value = defaultValue;
+   }
 
-    public String getName() {
-        return name;
-    }
+   public String getName() {
+      return this.name;
+   }
 
-    public String getDescription() {
-        return description;
-    }
+   public String getDescription() {
+      return this.description;
+   }
 
-    public T get() {
-        return value;
-    }
+   public T get() {
+      return this.value;
+   }
 
-    public T getDefault() {
-        return defaultValue;
-    }
+   public T getDefault() {
+      return this.defaultValue;
+   }
 
-    /** Sets the value after validation; persists and notifies only on actual change. */
-    public void set(T newValue) {
-        T validated = validate(newValue);
-        if (validated == null || validated.equals(value)) {
-            return;
-        }
-        value = validated;
-        onChange.run();
-        if (owner != null) {
-            owner.markDirty();
-        }
-    }
+   public void set(T newValue) {
+      T validated = this.validate(newValue);
+      if (validated != null && !validated.equals(this.value)) {
+         this.value = validated;
+         this.onChange.run();
+         if (this.owner != null) {
+            this.owner.markDirty();
+         }
+      }
+   }
 
-    public void reset() {
-        set(defaultValue);
-    }
+   public void reset() {
+      this.set(this.defaultValue);
+   }
 
-    public boolean isDefault() {
-        return value.equals(defaultValue);
-    }
+   public boolean isDefault() {
+      return this.value.equals(this.defaultValue);
+   }
 
-    /** False for settings that hold no value of their own (e.g. a button) and are never saved. */
-    public boolean persistent() {
-        return true;
-    }
+   public boolean persistent() {
+      return true;
+   }
 
-    public boolean isVisible() {
-        return visibility.getAsBoolean();
-    }
+   public boolean isVisible() {
+      return this.visibility.getAsBoolean();
+   }
 
-    @SuppressWarnings("unchecked")
-    public <S extends ModuleSetting<T>> S visibleWhen(BooleanSupplier supplier) {
-        this.visibility = supplier;
-        return (S) this;
-    }
+   public <S extends ModuleSetting<T>> S visibleWhen(BooleanSupplier supplier) {
+      this.visibility = supplier;
+      return (S)this;
+   }
 
-    @SuppressWarnings("unchecked")
-    public <S extends ModuleSetting<T>> S onChange(Runnable runnable) {
-        this.onChange = runnable;
-        return (S) this;
-    }
+   public <S extends ModuleSetting<T>> S onChange(Runnable runnable) {
+      this.onChange = runnable;
+      return (S)this;
+   }
 
-    void setOwner(Module owner) {
-        this.owner = owner;
-    }
+   void setOwner(Module owner) {
+      this.owner = owner;
+   }
 
-    /** Returns a valid value derived from the input, or null if it must be rejected. */
-    protected abstract T validate(T input);
+   protected abstract T validate(T var1);
 
-    public abstract JsonElement toJson();
+   public abstract JsonElement toJson();
 
-    /** Reads a value from JSON. Invalid input leaves the current value untouched and returns false. */
-    public abstract boolean fromJson(JsonElement element);
+   public abstract boolean fromJson(JsonElement var1);
 
-    /** Applies a loaded value without marking the module dirty (used while loading configuration). */
-    protected void load(T newValue) {
-        T validated = validate(newValue);
-        if (validated != null) {
-            value = validated;
-            onChange.run();
-        }
-    }
+   protected void load(T newValue) {
+      T validated = this.validate(newValue);
+      if (validated != null) {
+         this.value = validated;
+         this.onChange.run();
+      }
+   }
 }

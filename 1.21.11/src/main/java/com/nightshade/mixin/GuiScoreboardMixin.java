@@ -17,51 +17,63 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Scoreboard module: hide, scale, background and red-number removal for the sidebar. */
-@Mixin(Gui.class)
+@Mixin({Gui.class})
 public abstract class GuiScoreboardMixin {
-    /** Target: private void renderScoreboardSidebar(GuiGraphics, DeltaTracker). */
-    @Inject(method = "renderScoreboardSidebar", at = @At("HEAD"), cancellable = true)
-    private void nightshade$hideSidebar(GuiGraphics graphics, DeltaTracker delta, CallbackInfo ci) {
-        if (ScoreboardTweaks.hideSidebar()) {
-            ci.cancel();
-        }
-    }
+   @Inject(
+      method = {"method_55803"},
+      at = {@At("HEAD")},
+      cancellable = true
+   )
+   private void nightshade$hideSidebar(GuiGraphics graphics, DeltaTracker delta, CallbackInfo ci) {
+      if (ScoreboardTweaks.hideSidebar()) {
+         ci.cancel();
+      }
+   }
 
-    /** Target: private void displayScoreboardSidebar(GuiGraphics, Objective) - scale around the right edge. */
-    @Inject(method = "displayScoreboardSidebar", at = @At("HEAD"))
-    private void nightshade$scalePush(GuiGraphics graphics, Objective objective, CallbackInfo ci) {
-        float scale = ScoreboardTweaks.scale();
-        float lower = ScoreboardTweaks.lower();
-        graphics.pose().pushMatrix();
-        if (scale != 1f || lower != 0f) {
-            float ax = graphics.guiWidth();
-            float ay = graphics.guiHeight() / 2f;
-            graphics.pose().translate(ax, ay + lower * graphics.guiHeight());
-            graphics.pose().scale(scale, scale);
-            graphics.pose().translate(-ax, -ay);
-        }
-    }
+   @Inject(
+      method = {"method_1757"},
+      at = {@At("HEAD")}
+   )
+   private void nightshade$scalePush(GuiGraphics graphics, Objective objective, CallbackInfo ci) {
+      float scale = ScoreboardTweaks.scale();
+      float lower = ScoreboardTweaks.lower();
+      graphics.pose().pushMatrix();
+      if (scale != 1.0F || lower != 0.0F) {
+         float ax = graphics.guiWidth();
+         float ay = graphics.guiHeight() / 2.0F;
+         graphics.pose().translate(ax, ay + lower * graphics.guiHeight());
+         graphics.pose().scale(scale, scale);
+         graphics.pose().translate(-ax, -ay);
+      }
+   }
 
-    @Inject(method = "displayScoreboardSidebar", at = @At("RETURN"))
-    private void nightshade$scalePop(GuiGraphics graphics, Objective objective, CallbackInfo ci) {
-        graphics.pose().popMatrix();
-    }
+   @Inject(
+      method = {"method_1757"},
+      at = {@At("RETURN")}
+   )
+   private void nightshade$scalePop(GuiGraphics graphics, Objective objective, CallbackInfo ci) {
+      graphics.pose().popMatrix();
+   }
 
-    /** Target: both Options.getBackgroundColor(float) reads in displayScoreboardSidebar (title bar and body). */
-    @ModifyExpressionValue(method = "displayScoreboardSidebar",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Options;getBackgroundColor(F)I"))
-    private int nightshade$background(int original) {
-        return ScoreboardTweaks.background(original);
-    }
+   @ModifyExpressionValue(
+      method = {"method_1757"},
+      at = {@At(
+         value = "INVOKE",
+         target = "Lnet/minecraft/class_315;method_19345(F)I"
+      )}
+   )
+   private int nightshade$background(int original) {
+      return ScoreboardTweaks.background(original);
+   }
 
-    /** Target: PlayerScoreEntry.formatValue(NumberFormat) in the sidebar entry lambda - the red numbers. */
-    @WrapOperation(method = "method_55439",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/scores/PlayerScoreEntry;formatValue(Lnet/minecraft/network/chat/numbers/NumberFormat;)Lnet/minecraft/network/chat/MutableComponent;"))
-    private MutableComponent nightshade$numbers(PlayerScoreEntry entry, NumberFormat format, Operation<MutableComponent> original) {
-        if (ScoreboardTweaks.hideNumbers()) {
-            return Component.empty();
-        }
-        return original.call(entry, format);
-    }
+   @WrapOperation(
+      method = {"method_55439"},
+      at = {@At(
+         value = "INVOKE",
+         target = "Lnet/minecraft/class_9011;method_55386(Lnet/minecraft/class_9022;)Lnet/minecraft/class_5250;"
+      )}
+   )
+   private MutableComponent nightshade$numbers(PlayerScoreEntry entry, NumberFormat format, Operation<MutableComponent> original) {
+      return ScoreboardTweaks.hideNumbers() ? Component.empty() : (MutableComponent)original.call(new Object[]{entry, format});
+   }
 }

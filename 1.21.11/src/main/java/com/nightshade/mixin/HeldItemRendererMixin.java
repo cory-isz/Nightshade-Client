@@ -2,6 +2,8 @@ package com.nightshade.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.nightshade.module.pvp.ItemView;
+import com.nightshade.module.pvp.ShieldStatus;
+import com.nightshade.module.visual.OldAnimations;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -13,29 +15,58 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(ItemInHandRenderer.class)
+@Mixin({ItemInHandRenderer.class})
 public abstract class HeldItemRendererMixin {
-    /** Target: private void renderFirstPersonItem(...) - wraps the whole first-person hand in our transform. */
-    @Inject(method = "renderArmWithItem", at = @At("HEAD"))
-    private void nightshade$push(AbstractClientPlayer player, float tickProgress, float pitch, InteractionHand hand, float swingProgress,
-                                 ItemStack item, float equipProgress, PoseStack matrices, SubmitNodeCollector queue,
-                                 int light, CallbackInfo ci) {
-        com.nightshade.module.pvp.ShieldStatus.firstPersonPass = true;
-        matrices.pushPose();
-        ItemView.apply(matrices, player, hand, item);
-    }
+   @Inject(
+      method = {"method_3228"},
+      at = {@At("HEAD")}
+   )
+   private void nightshade$push(
+      AbstractClientPlayer player,
+      float tickProgress,
+      float pitch,
+      InteractionHand hand,
+      float swingProgress,
+      ItemStack item,
+      float equipProgress,
+      PoseStack matrices,
+      SubmitNodeCollector queue,
+      int light,
+      CallbackInfo ci
+   ) {
+      ShieldStatus.firstPersonPass = true;
+      matrices.pushPose();
+      ItemView.apply(matrices, player, hand, item);
+   }
 
-    @Inject(method = "renderArmWithItem", at = @At("RETURN"))
-    private void nightshade$pop(AbstractClientPlayer player, float tickProgress, float pitch, InteractionHand hand, float swingProgress,
-                                ItemStack item, float equipProgress, PoseStack matrices, SubmitNodeCollector queue,
-                                int light, CallbackInfo ci) {
-        com.nightshade.module.pvp.ShieldStatus.firstPersonPass = false;
-        matrices.popPose();
-    }
+   @Inject(
+      method = {"method_3228"},
+      at = {@At("RETURN")}
+   )
+   private void nightshade$pop(
+      AbstractClientPlayer player,
+      float tickProgress,
+      float pitch,
+      InteractionHand hand,
+      float swingProgress,
+      ItemStack item,
+      float equipProgress,
+      PoseStack matrices,
+      SubmitNodeCollector queue,
+      int light,
+      CallbackInfo ci
+   ) {
+      ShieldStatus.firstPersonPass = false;
+      matrices.popPose();
+   }
 
-    /** Old Animations: keep the hand up (equip progress 0) instead of dipping while the attack cooldown recharges. */
-    @ModifyVariable(method = "renderArmWithItem", at = @At("HEAD"), argsOnly = true, ordinal = 3)
-    private float nightshade$equipProgress(float equipProgress) {
-        return com.nightshade.module.visual.OldAnimations.equipProgress(equipProgress);
-    }
+   @ModifyVariable(
+      method = {"method_3228"},
+      at = @At("HEAD"),
+      argsOnly = true,
+      ordinal = 3
+   )
+   private float nightshade$equipProgress(float equipProgress) {
+      return OldAnimations.equipProgress(equipProgress);
+   }
 }

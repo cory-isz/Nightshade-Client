@@ -7,34 +7,34 @@ import com.nightshade.render.RenderUtil;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public final class BooleanComponent extends SettingComponent<BooleanSetting> {
-    private final Animation animation;
+   private final Animation animation;
 
-    public BooleanComponent(BooleanSetting setting) {
-        super(setting);
-        animation = new Animation(16f, setting.get() ? 1f : 0f);
-    }
+   public BooleanComponent(BooleanSetting setting) {
+      super(setting);
+      this.animation = new Animation(16.0F, setting.get() ? 1.0F : 0.0F);
+   }
 
-    @Override
-    public int height() {
-        return 20;
-    }
+   @Override
+   public int height() {
+      return 20;
+   }
 
-    @Override
-    protected void draw(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
-        drawLabel(ctx);
-        animation.setTarget(setting.get() ? 1f : 0f);
-        int sx = x + width - GuiDraw.SWITCH_W - 6;
-        int sy = y + (height() - GuiDraw.SWITCH_H) / 2;
-        GuiDraw.toggle(ctx, sx, sy, animation.update(),
-                RenderUtil.isHovered(mouseX, mouseY, sx, sy, sx + GuiDraw.SWITCH_W, sy + GuiDraw.SWITCH_H));
-    }
+   @Override
+   protected void draw(GuiGraphicsExtractor ctx, int mouseX, int mouseY) {
+      this.drawLabel(ctx);
+      this.animation.setTarget(this.setting.get() ? 1.0F : 0.0F);
+      int sx = this.x + this.width - 22 - 6;
+      int sy = this.y + (this.height() - 11) / 2;
+      GuiDraw.toggle(ctx, sx, sy, this.animation.update(), RenderUtil.isHovered(mouseX, mouseY, sx, sy, sx + 22, sy + 11));
+   }
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && isHovered(mouseX, mouseY)) {
-            setting.toggle();
-            return true;
-        }
-        return false;
-    }
+   @Override
+   public boolean mouseClicked(double mouseX, double mouseY, int button) {
+      if (button == 0 && this.isHovered(mouseX, mouseY)) {
+         this.setting.toggle();
+         return true;
+      } else {
+         return false;
+      }
+   }
 }

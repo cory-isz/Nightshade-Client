@@ -1,21 +1,20 @@
 package com.nightshade.event.events;
 
-/** Fired at the start ({@link Pre}) and end ({@link Post}) of every client tick. */
 public final class TickEvent {
-    private TickEvent() {
-    }
+   private TickEvent() {
+   }
 
-    public static final class Pre {
-        public static final Pre INSTANCE = new Pre();
+   public static final class Post {
+      public static final TickEvent.Post INSTANCE = new TickEvent.Post();
 
-        private Pre() {
-        }
-    }
+      private Post() {
+      }
+   }
 
-    public static final class Post {
-        public static final Post INSTANCE = new Post();
+   public static final class Pre {
+      public static final TickEvent.Pre INSTANCE = new TickEvent.Pre();
 
-        private Post() {
-        }
-    }
+      private Pre() {
+      }
+   }
 }

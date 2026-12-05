@@ -7,14 +7,16 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Animate Background off: the Minecraft panorama stops spinning. */
-@Mixin(Screen.class)
+@Mixin({Screen.class})
 public abstract class PanoramaSpinMixin {
-    /** Target: protected boolean panoramaShouldSpin(). */
-    @Inject(method = "panoramaShouldSpin", at = @At("HEAD"), cancellable = true)
-    private void nightshade$still(CallbackInfoReturnable<Boolean> cir) {
-        if (!MainMenuModule.animateBackground()) {
-            cir.setReturnValue(false);
-        }
-    }
+   @Inject(
+      method = {"method_72798"},
+      at = {@At("HEAD")},
+      cancellable = true
+   )
+   private void nightshade$still(CallbackInfoReturnable<Boolean> cir) {
+      if (!MainMenuModule.animateBackground()) {
+         cir.setReturnValue(false);
+      }
+   }
 }

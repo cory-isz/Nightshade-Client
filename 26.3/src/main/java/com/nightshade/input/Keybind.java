@@ -3,119 +3,122 @@ package com.nightshade.input;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
-
+import com.mojang.blaze3d.platform.InputConstants.Key;
 import java.util.Locale;
 
-/** Immutable key or mouse-button binding. */
-public record Keybind(Type type, int code) {
-    public static final Keybind NONE = new Keybind(Type.NONE, -1);
+public record Keybind(Keybind.Type type, int code) {
+   public static final Keybind NONE = new Keybind(Keybind.Type.NONE, -1);
 
-    public enum Type {
-        NONE, KEY, MOUSE
-    }
+   public static Keybind key(int glfwKey) {
+      return glfwKey == -1 ? NONE : new Keybind(Keybind.Type.KEY, glfwKey);
+   }
 
-    public static Keybind key(int glfwKey) {
-        return glfwKey == -1 ? NONE : new Keybind(Type.KEY, glfwKey);
-    }
+   public static Keybind mouse(int button) {
+      return new Keybind(Keybind.Type.MOUSE, button);
+   }
 
-    public static Keybind mouse(int button) {
-        return new Keybind(Type.MOUSE, button);
-    }
+   public boolean isBound() {
+      return this.type != Keybind.Type.NONE;
+   }
 
-    public boolean isBound() {
-        return type != Type.NONE;
-    }
+   public boolean matchesKey(int key) {
+      return this.type == Keybind.Type.KEY && this.code == key;
+   }
 
-    public boolean matchesKey(int key) {
-        return type == Type.KEY && code == key;
-    }
+   public boolean matchesMouse(int button) {
+      return this.type == Keybind.Type.MOUSE && this.code == button;
+   }
 
-    public boolean matchesMouse(int button) {
-        return type == Type.MOUSE && code == button;
-    }
-
-    public String displayName() {
-        return switch (type) {
-            case NONE -> "None";
-            case MOUSE -> switch (code) {
-                case InputConstants.MOUSE_BUTTON_LEFT -> "LMB";
-                case InputConstants.MOUSE_BUTTON_RIGHT -> "RMB";
-                case InputConstants.MOUSE_BUTTON_MIDDLE -> "MMB";
-                default -> "Mouse " + (code + 1);
-            };
-            case KEY -> {
-                String name = InputConstants.Type.KEYBOARD.getOrCreate(code).getDisplayName().getString();
-                yield name.length() == 1 ? name.toUpperCase(Locale.ROOT) : name;
+   public String displayName() {
+      return switch (this.type) {
+         case NONE -> "None";
+         case KEY -> {
+            String name = com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD.getOrCreate(this.code).getDisplayName().getString();
+            yield name.length() == 1 ? name.toUpperCase(Locale.ROOT) : name;
+         }
+         case MOUSE -> {
+            switch (this.code) {
+               case 1:
+                  yield "LMB";
+               case 2:
+                  yield "MMB";
+               case 3:
+                  yield "RMB";
+               default:
+                  yield "Mouse " + (this.code + 1);
             }
-        };
-    }
+         }
+      };
+   }
 
-    public JsonObject toJson() {
-        JsonObject object = new JsonObject();
-        object.addProperty("type", type.name());
-        object.addProperty("code", code);
-        // The key name ("key.keyboard.z") is portable across GLFW (<= 26.2) and SDL (26.3+) key codes.
-        String name = keyName();
-        if (name != null) {
-            object.addProperty("name", name);
-        }
-        return object;
-    }
+   public JsonObject toJson() {
+      JsonObject object = new JsonObject();
+      object.addProperty("type", this.type.name());
+      object.addProperty("code", this.code);
+      String name = this.keyName();
+      if (name != null) {
+         object.addProperty("name", name);
+      }
 
-    /** Vanilla key name for this bind, e.g. "key.keyboard.right.shift" or "key.mouse.4"; null for NONE. */
-    public String keyName() {
-        try {
-            return switch (type) {
-                case NONE -> null;
-                case KEY -> InputConstants.Type.KEYBOARD.getOrCreate(code).getName();
-                case MOUSE -> InputConstants.Type.MOUSE.getOrCreate(code).getName();
-            };
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
+      return object;
+   }
 
-    /** Parses a keybind; returns null when the element is malformed. */
-    public static Keybind fromJson(JsonElement element) {
-        if (element == null || !element.isJsonObject()) {
-            return null;
-        }
-        JsonObject object = element.getAsJsonObject();
-        try {
-            Type type = Type.valueOf(object.get("type").getAsString());
-            if (type == Type.NONE) {
-                return NONE;
-            }
-            if (object.has("name")) {
-                try {
-                    InputConstants.Key key = InputConstants.getKey(object.get("name").getAsString());
-                    boolean keyboard = key.getType() == InputConstants.Type.KEYBOARD;
-                    if ((type == Type.KEY && keyboard) || (type == Type.MOUSE && key.getType() == InputConstants.Type.MOUSE)) {
+   public String keyName() {
+      try {
+         return switch (this.type) {
+            case NONE -> null;
+            case KEY -> com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD.getOrCreate(this.code).getName();
+            case MOUSE -> com.mojang.blaze3d.platform.InputConstants.Type.MOUSE.getOrCreate(this.code).getName();
+         };
+      } catch (RuntimeException var2) {
+         return null;
+      }
+   }
+
+   public static Keybind fromJson(JsonElement element) {
+      if (element != null && element.isJsonObject()) {
+         JsonObject object = element.getAsJsonObject();
+
+         try {
+            Keybind.Type type = Keybind.Type.valueOf(object.get("type").getAsString());
+            if (type == Keybind.Type.NONE) {
+               return NONE;
+            } else {
+               if (object.has("name")) {
+                  try {
+                     Key key = InputConstants.getKey(object.get("name").getAsString());
+                     boolean keyboard = key.getType() == com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD;
+                     if (type == Keybind.Type.KEY && keyboard
+                        || type == Keybind.Type.MOUSE && key.getType() == com.mojang.blaze3d.platform.InputConstants.Type.MOUSE) {
                         return new Keybind(type, key.getValue());
-                    }
-                } catch (RuntimeException ignored) {
-                    // fall back to the numeric code
-                }
+                     }
+                  } catch (RuntimeException var5) {
+                  }
+               }
+
+               int code = object.get("code").getAsInt();
+               if (type == Keybind.Type.KEY) {
+                  String legacyName = LegacyGlfwKeys.name(code);
+                  return legacyName == null ? null : new Keybind(type, InputConstants.getKey(legacyName).getValue());
+               } else {
+                  if (type == Keybind.Type.MOUSE) {
+                     code++;
+                  }
+
+                  return code >= 0 && (type != Keybind.Type.MOUSE || code <= 8) && (type != Keybind.Type.KEY || code <= 511) ? new Keybind(type, code) : null;
+               }
             }
-            int code = object.get("code").getAsInt();
-            // Saved before key names were stored: the code is a GLFW code (Minecraft <= 26.2). Translate it.
-            if (type == Type.KEY) {
-                String legacyName = LegacyGlfwKeys.name(code);
-                if (legacyName == null) {
-                    return null;
-                }
-                return new Keybind(type, InputConstants.getKey(legacyName).getValue());
-            }
-            if (type == Type.MOUSE) {
-                code = code + 1; // GLFW buttons are 0-based, SDL buttons 1-based
-            }
-            if (code < 0 || (type == Type.MOUSE && code > InputConstants.MOUSE_BUTTON_8)
-                    || (type == Type.KEY && code > 511)) {
-                return null;
-            }
-            return new Keybind(type, code);
-        } catch (RuntimeException e) {
+         } catch (RuntimeException var6) {
             return null;
-        }
-    }
+         }
+      } else {
+         return null;
+      }
+   }
+
+   public static enum Type {
+      NONE,
+      KEY,
+      MOUSE;
+   }
 }

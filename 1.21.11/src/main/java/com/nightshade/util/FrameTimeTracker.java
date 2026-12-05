@@ -2,64 +2,63 @@ package com.nightshade.util;
 
 import java.util.Arrays;
 
-/**
- * Records real frame durations so performance changes can be measured instead of assumed. Keeps the last
- * {@value #SAMPLES} frames in a ring buffer; statistics are computed on demand into a reused scratch array.
- */
 public final class FrameTimeTracker {
-    private static final int SAMPLES = 600;
-    private final long[] frames = new long[SAMPLES];
-    private final long[] scratch = new long[SAMPLES];
-    private int head;
-    private int size;
-    private long lastFrameNanos = -1L;
+   private static final int SAMPLES = 600;
+   private final long[] frames = new long[600];
+   private final long[] scratch = new long[600];
+   private int head;
+   private int size;
+   private long lastFrameNanos = -1L;
 
-    public void onFrame() {
-        long now = System.nanoTime();
-        if (lastFrameNanos >= 0L) {
-            long duration = now - lastFrameNanos;
-            // Ignore pauses longer than one second (alt-tab, loading screens).
-            if (duration < 1_000_000_000L) {
-                frames[head] = duration;
-                head = (head + 1) % SAMPLES;
-                size = Math.min(SAMPLES, size + 1);
-            }
-        }
-        lastFrameNanos = now;
-    }
+   public void onFrame() {
+      long now = System.nanoTime();
+      if (this.lastFrameNanos >= 0L) {
+         long duration = now - this.lastFrameNanos;
+         if (duration < 1000000000L) {
+            this.frames[this.head] = duration;
+            this.head = (this.head + 1) % 600;
+            this.size = Math.min(600, this.size + 1);
+         }
+      }
 
-    public void reset() {
-        head = 0;
-        size = 0;
-        lastFrameNanos = -1L;
-    }
+      this.lastFrameNanos = now;
+   }
 
-    public int sampleCount() {
-        return size;
-    }
+   public void reset() {
+      this.head = 0;
+      this.size = 0;
+      this.lastFrameNanos = -1L;
+   }
 
-    /** Fills {@code out} with: average fps, 1% low fps, average frame ms, worst frame ms. */
-    public void stats(double[] out) {
-        if (size == 0) {
-            Arrays.fill(out, 0.0);
-            return;
-        }
-        long total = 0L;
-        for (int i = 0; i < size; i++) {
-            scratch[i] = frames[i];
-            total += frames[i];
-        }
-        Arrays.sort(scratch, 0, size);
-        double avgNanos = total / (double) size;
-        int lowCount = Math.max(1, size / 100);
-        long lowTotal = 0L;
-        for (int i = size - lowCount; i < size; i++) {
-            lowTotal += scratch[i];
-        }
-        double lowNanos = lowTotal / (double) lowCount;
-        out[0] = 1_000_000_000.0 / avgNanos;
-        out[1] = 1_000_000_000.0 / lowNanos;
-        out[2] = avgNanos / 1_000_000.0;
-        out[3] = scratch[size - 1] / 1_000_000.0;
-    }
+   public int sampleCount() {
+      return this.size;
+   }
+
+   public void stats(double[] out) {
+      if (this.size == 0) {
+         Arrays.fill(out, 0.0);
+      } else {
+         long total = 0L;
+
+         for (int i = 0; i < this.size; i++) {
+            this.scratch[i] = this.frames[i];
+            total += this.frames[i];
+         }
+
+         Arrays.sort(this.scratch, 0, this.size);
+         double avgNanos = (double)total / this.size;
+         int lowCount = Math.max(1, this.size / 100);
+         long lowTotal = 0L;
+
+         for (int i = this.size - lowCount; i < this.size; i++) {
+            lowTotal += this.scratch[i];
+         }
+
+         double lowNanos = (double)lowTotal / lowCount;
+         out[0] = 1.0E9 / avgNanos;
+         out[1] = 1.0E9 / lowNanos;
+         out[2] = avgNanos / 1000000.0;
+         out[3] = this.scratch[this.size - 1] / 1000000.0;
+      }
+   }
 }

@@ -8,136 +8,138 @@ import com.nightshade.module.ModuleCategory;
 import com.nightshade.module.setting.BooleanSetting;
 import com.nightshade.render.Fonts;
 import com.nightshade.render.Theme;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
-
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 
-/**
- * Stats for the current session (since joining the world or server): play time, kills, deaths and K/D. A kill is an
- * entity that dies within three seconds of a hit you landed (confirmed by the server).
- */
 public final class SessionStatsHud extends HudModule {
-    private final BooleanSetting playersOnly = add(new BooleanSetting("Players Only", "Only count kills on players", false));
-    private final BooleanSetting showTime = add(new BooleanSetting("Play Time", "Show the session time", true));
-    private final Map<LivingEntity, Integer> recentHits = new IdentityHashMap<>();
-    private long sessionStart = System.currentTimeMillis();
-    private int kills;
-    private int deaths;
-    private boolean wasDead;
-    private final List<String> lines = new ArrayList<>();
+   private final BooleanSetting playersOnly = this.add(new BooleanSetting("Players Only", "Only count kills on players", false));
+   private final BooleanSetting showTime = this.add(new BooleanSetting("Play Time", "Show the session time", true));
+   private final Map<LivingEntity, Integer> recentHits = new IdentityHashMap<>();
+   private long sessionStart = System.currentTimeMillis();
+   private int kills;
+   private int deaths;
+   private boolean wasDead;
+   private final List<String> lines = new ArrayList<>();
+   private String sessionKey;
 
-    public SessionStatsHud() {
-        super("Session Stats", "Play time, kills, deaths and K/D for this session", ModuleCategory.HUD, 0.0, 0.52);
-        listen(HitLandedEvent.class, event -> {
-            LivingEntity target = event.target();
-            if (!playersOnly.get() || target instanceof Player) {
-                recentHits.put(target, 60);
+   public SessionStatsHud() {
+      super("Session Stats", "Play time, kills, deaths and K/D for this session", ModuleCategory.HUD, 0.0, 0.52);
+      this.listen(HitLandedEvent.class, event -> {
+         LivingEntity target = event.target();
+         if (!this.playersOnly.get() || target instanceof Player) {
+            this.recentHits.put(target, 60);
+         }
+      });
+      this.listen(TickEvent.Post.class, event -> this.tick());
+      this.listen(WorldChangeEvent.class, event -> {
+         if (event.world() != null) {
+            if (mc.getCurrentServer() != null || mc.getSingleplayerServer() != null) {
+               if (!this.sameSession()) {
+                  this.reset();
+               }
             }
-        });
-        listen(TickEvent.Post.class, event -> tick());
-        listen(WorldChangeEvent.class, event -> {
-            if (event.world() == null) {
-                return;
-            }
-            if (mc.getCurrentServer() == null && mc.getSingleplayerServer() == null) {
-                return;
-            }
-            // New session on every join (dimension changes keep the session).
-            if (!sameSession()) {
-                reset();
-            }
-        });
-    }
+         }
+      });
+   }
 
-    private String sessionKey;
+   private boolean sameSession() {
+      String key = mc.getCurrentServer() != null
+         ? "server:" + mc.getCurrentServer().ip
+         : (mc.getSingleplayerServer() != null ? "world:" + mc.getSingleplayerServer().getWorldData().getLevelName() : "");
+      boolean same = key.equals(this.sessionKey);
+      this.sessionKey = key;
+      return same;
+   }
 
-    private boolean sameSession() {
-        String key = mc.getCurrentServer() != null ? "server:" + mc.getCurrentServer().ip
-                : mc.getSingleplayerServer() != null ? "world:" + mc.getSingleplayerServer().getWorldData().getLevelName() : "";
-        boolean same = key.equals(sessionKey);
-        sessionKey = key;
-        return same;
-    }
+   private void reset() {
+      this.sessionStart = System.currentTimeMillis();
+      this.kills = 0;
+      this.deaths = 0;
+      this.recentHits.clear();
+   }
 
-    private void reset() {
-        sessionStart = System.currentTimeMillis();
-        kills = 0;
-        deaths = 0;
-        recentHits.clear();
-    }
-
-    private void tick() {
-        if (mc.player == null) {
-            return;
-        }
-        recentHits.entrySet().removeIf(e -> {
+   private void tick() {
+      if (mc.player != null) {
+         this.recentHits.entrySet().removeIf(e -> {
             LivingEntity entity = e.getKey();
             if (entity.isDeadOrDying()) {
-                kills++;
-                return true;
+               this.kills++;
+               return true;
+            } else {
+               int left = e.getValue() - 1;
+               if (left > 0 && !entity.isRemoved()) {
+                  e.setValue(left);
+                  return false;
+               } else {
+                  return true;
+               }
             }
-            int left = e.getValue() - 1;
-            if (left <= 0 || entity.isRemoved()) {
-                return true;
-            }
-            e.setValue(left);
-            return false;
-        });
-        boolean dead = mc.player.isDeadOrDying();
-        if (dead && !wasDead) {
-            deaths++;
-        }
-        wasDead = dead;
-    }
+         });
+         boolean dead = mc.player.isDeadOrDying();
+         if (dead && !this.wasDead) {
+            this.deaths++;
+         }
 
-    @Override
-    protected void refresh() {
-        lines.clear();
-        if (showTime.get()) {
-            long s = (System.currentTimeMillis() - sessionStart) / 1000L;
-            lines.add(s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60));
-        }
-        lines.add(kills + " K  " + deaths + " D");
-        lines.add("K/D " + String.format(Locale.ROOT, "%.2f", deaths == 0 ? (double) kills : kills / (double) deaths));
-    }
+         this.wasDead = dead;
+      }
+   }
 
-    @Override
-    public int getWidth() {
-        int w = Fonts.width("Session");
-        for (String line : lines) {
-            w = Math.max(w, Fonts.width(line));
-        }
-        return w + 8;
-    }
+   @Override
+   protected void refresh() {
+      this.lines.clear();
+      if (this.showTime.get()) {
+         long s = (System.currentTimeMillis() - this.sessionStart) / 1000L;
+         this.lines
+            .add(
+               s >= 3600L
+                  ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600L, s / 60L % 60L, s % 60L)
+                  : String.format(Locale.ROOT, "%d:%02d", s / 60L, s % 60L)
+            );
+      }
 
-    @Override
-    public int getHeight() {
-        return (lines.size() + 1) * (Fonts.height() + 2) + 5;
-    }
+      this.lines.add(this.kills + " K  " + this.deaths + " D");
+      this.lines.add("K/D " + String.format(Locale.ROOT, "%.2f", this.deaths == 0 ? this.kills : (double)this.kills / this.deaths));
+   }
 
-    @Override
-    protected void renderElement(GuiGraphics context, float tickDelta, boolean preview) {
-        drawBackground(context, getWidth(), getHeight());
-        Fonts.draw(context, "Session", 4, 4, Theme.accentLight(), shadow());
-        int y = 4 + Fonts.height() + 2;
-        for (String line : lines) {
-            Fonts.draw(context, line, 4, y, textColor.argb(), shadow());
-            y += Fonts.height() + 2;
-        }
-    }
+   @Override
+   public int getWidth() {
+      int w = Fonts.width("Session");
 
-    /** Test hooks. */
-    public int killsForTest() {
-        return kills;
-    }
+      for (String line : this.lines) {
+         w = Math.max(w, Fonts.width(line));
+      }
 
-    public int deathsForTest() {
-        return deaths;
-    }
+      return w + 8;
+   }
+
+   @Override
+   public int getHeight() {
+      return (this.lines.size() + 1) * (Fonts.height() + 2) + 5;
+   }
+
+   @Override
+   protected void renderElement(GuiGraphics context, float tickDelta, boolean preview) {
+      this.drawBackground(context, this.getWidth(), this.getHeight());
+      Fonts.draw(context, "Session", 4, 4, Theme.accentLight(), this.shadow());
+      int y = 4 + Fonts.height() + 2;
+
+      for (String line : this.lines) {
+         Fonts.draw(context, line, 4, y, this.textColor.argb(), this.shadow());
+         y += Fonts.height() + 2;
+      }
+   }
+
+   public int killsForTest() {
+      return this.kills;
+   }
+
+   public int deathsForTest() {
+      return this.deaths;
+   }
 }

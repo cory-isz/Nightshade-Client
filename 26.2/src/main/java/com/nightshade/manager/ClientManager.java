@@ -1,205 +1,219 @@
 package com.nightshade.manager;
 
-import com.nightshade.render.BrandLogo;
 import com.nightshade.account.AccountManager;
+import com.nightshade.cosmetic.Wardrobe;
 import com.nightshade.event.EventManager;
-import com.nightshade.mods.ModFileManager;
 import com.nightshade.event.events.BlockOutlineEvent;
 import com.nightshade.event.events.HudRenderEvent;
 import com.nightshade.event.events.TickEvent;
 import com.nightshade.event.events.WorldChangeEvent;
 import com.nightshade.event.events.WorldRenderEvent;
+import com.nightshade.gui.ScreenTransitions;
 import com.nightshade.gui.TitleScreenBadge;
+import com.nightshade.gui.menu.ServerWatch;
 import com.nightshade.hud.HudManager;
 import com.nightshade.input.CpsTracker;
+import com.nightshade.mods.ModFileManager;
+import com.nightshade.mods.PerformancePack;
 import com.nightshade.module.Module;
 import com.nightshade.module.ModuleRegistry;
+import com.nightshade.module.interfaces.ServerTips;
+import com.nightshade.render.BrandLogo;
 import com.nightshade.util.FrameTimeTracker;
+import com.nightshade.util.LastPlayed;
 import com.nightshade.util.Log;
 import com.nightshade.util.NotificationManager;
+import com.nightshade.waypoint.WaypointManager;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.ClientStarted;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.ClientStopping;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.EndTick;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.StartTick;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.Disconnect;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.Join;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.BeforeBlockOutline;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.CollectSubmits;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 
-/**
- * Central controller. Owns every subsystem, defines initialisation order and bridges Fabric API callbacks into
- * the client event bus.
- * <p>
- * Initialisation order: events -> services -> module registration -> config load (restores module state)
- * -> keybinds -> Fabric hooks. Shutdown saves configuration and then releases module resources.
- */
 public final class ClientManager {
-    private final Minecraft mc = Minecraft.getInstance();
-    private final HudRenderEvent hudRenderEvent = new HudRenderEvent();
-    /** Total time spent drawing the HUD and frames drawn, for the HUD benchmark. */
-    public static long hudNanos;
-    public static long hudFrames;
-    /** Total time Nightshade spends in its end-of-tick work, and ticks counted, for the benchmark. */
-    public static long tickNanos;
-    public static long ticks;
-    private final WorldRenderEvent worldRenderEvent = new WorldRenderEvent();
+   private final Minecraft mc = Minecraft.getInstance();
+   private final HudRenderEvent hudRenderEvent = new HudRenderEvent();
+   public static long hudNanos;
+   public static long hudFrames;
+   public static long tickNanos;
+   public static long ticks;
+   private final WorldRenderEvent worldRenderEvent = new WorldRenderEvent();
+   private EventManager events;
+   private ModuleManager modules;
+   private ConfigManager config;
+   private KeybindManager keybinds;
+   private HudManager hud;
+   private NotificationManager notifications;
+   private CpsTracker cps;
+   private FrameTimeTracker frameTimes;
+   private AccountManager accounts;
+   private ModFileManager mods;
+   private ProfileManager profiles;
+   private WaypointManager waypoints;
+   private boolean initialized;
 
-    private EventManager events;
-    private ModuleManager modules;
-    private ConfigManager config;
-    private KeybindManager keybinds;
-    private HudManager hud;
-    private NotificationManager notifications;
-    private CpsTracker cps;
-    private FrameTimeTracker frameTimes;
-    private AccountManager accounts;
-    private ModFileManager mods;
-    private ProfileManager profiles;
-    private com.nightshade.waypoint.WaypointManager waypoints;
-    private boolean initialized;
+   public void initialize() {
+      if (this.initialized) {
+         throw new IllegalStateException("ClientManager already initialised");
+      } else {
+         long start = System.nanoTime();
+         this.events = new EventManager(this::onListenerError);
+         this.notifications = new NotificationManager();
+         this.cps = new CpsTracker();
+         this.frameTimes = new FrameTimeTracker();
+         this.modules = new ModuleManager(this);
+         this.config = new ConfigManager(this, FabricLoader.getInstance().getConfigDir().resolve("nightshade"));
+         this.keybinds = new KeybindManager(this);
+         this.hud = new HudManager(this);
+         this.accounts = new AccountManager(this.config.getRoot(), this.notifications);
+         this.mods = new ModFileManager(this.config.getRoot(), this.notifications);
+         this.profiles = new ProfileManager(this, this.config.getRoot());
+         this.waypoints = new WaypointManager(this.config, this.config.getRoot());
+         ModuleRegistry.registerAll(this.modules);
+         this.modules.lockAndValidate();
+         this.config.loadAll();
+         this.keybinds.init();
+         this.profiles.init();
+         this.registerFabricHooks();
+         this.initialized = true;
+         Log.info(
+            "Nightshade Client initialised in {} ms ({} modules, {} enabled)",
+            (System.nanoTime() - start) / 1000000L,
+            this.modules.getModules().size(),
+            this.modules.countEnabled(null)
+         );
+      }
+   }
 
-    public void initialize() {
-        if (initialized) {
-            throw new IllegalStateException("ClientManager already initialised");
-        }
-        long start = System.nanoTime();
-        events = new EventManager(this::onListenerError);
-        notifications = new NotificationManager();
-        cps = new CpsTracker();
-        frameTimes = new FrameTimeTracker();
-        modules = new ModuleManager(this);
-        config = new ConfigManager(this, FabricLoader.getInstance().getConfigDir().resolve("nightshade"));
-        keybinds = new KeybindManager(this);
-        hud = new HudManager(this);
-        accounts = new AccountManager(config.getRoot(), notifications);
-        mods = new ModFileManager(config.getRoot(), notifications);
-        profiles = new ProfileManager(this, config.getRoot());
-        waypoints = new com.nightshade.waypoint.WaypointManager(config, config.getRoot());
-
-        ModuleRegistry.registerAll(modules);
-        modules.lockAndValidate();
-        config.loadAll();
-        keybinds.init();
-        profiles.init();
-        registerFabricHooks();
-        initialized = true;
-        Log.info("Nightshade Client initialised in {} ms ({} modules, {} enabled)",
-                (System.nanoTime() - start) / 1_000_000, modules.getModules().size(), modules.countEnabled(null));
-    }
-
-    private void registerFabricHooks() {
-        ClientTickEvents.START_CLIENT_TICK.register(client -> events.post(TickEvent.Pre.INSTANCE));
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            long tickStart = System.nanoTime();
-            events.post(TickEvent.Post.INSTANCE);
-            tickNanos += System.nanoTime() - tickStart;
-            ticks++;
-            config.tick();
-            com.nightshade.cosmetic.Wardrobe.tick(client);
-            com.nightshade.gui.menu.ServerWatch.tick(client);
-        });
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("nightshade", "hud"), (context, tickCounter) -> {
-            frameTimes.onFrame();
-            com.nightshade.mods.PerformancePack.onFrame();
-            if (mc.gui.hud.isHidden()) {
-                return;
-            }
+   private void registerFabricHooks() {
+      ClientTickEvents.START_CLIENT_TICK.register((StartTick)client -> this.events.post(TickEvent.Pre.INSTANCE));
+      ClientTickEvents.END_CLIENT_TICK.register((EndTick)client -> {
+         long tickStart = System.nanoTime();
+         this.events.post(TickEvent.Post.INSTANCE);
+         tickNanos = tickNanos + (System.nanoTime() - tickStart);
+         ticks++;
+         this.config.tick();
+         Wardrobe.tick(client);
+         ServerWatch.tick(client);
+         Friends.tick(client);
+      });
+      HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("nightshade", "hud"), (context, tickCounter) -> {
+         this.frameTimes.onFrame();
+         PerformancePack.onFrame();
+         if (!this.mc.gui.hud.isHidden()) {
             float tickDelta = tickCounter.getGameTimeDeltaPartialTick(true);
             long start = System.nanoTime();
-            hud.render(context, tickDelta);
-            events.post(hudRenderEvent.set(context, tickDelta));
-            hudNanos += System.nanoTime() - start;
+            this.hud.render(context, tickDelta);
+            this.events.post(this.hudRenderEvent.set(context, tickDelta));
+            hudNanos = hudNanos + (System.nanoTime() - start);
             hudFrames++;
-        });
-        LevelRenderEvents.COLLECT_SUBMITS.register(context -> events.post(worldRenderEvent.set(context)));
-        LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outline) ->
-                !events.hasListeners(BlockOutlineEvent.class) || !events.post(new BlockOutlineEvent(context, outline)).isCancelled());
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
-            com.nightshade.util.LastPlayed.recordJoin(client);
-            com.nightshade.module.interfaces.ServerTips.onJoin();
-        }));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
-            cps.reset();
-            events.post(new WorldChangeEvent(null));
-        }));
-        ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
-            BrandLogo.applyWindowIcon(client);
-            accounts.restoreActive();
-        });
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> shutdown());
-        TitleScreenBadge.register();
-        com.nightshade.gui.ScreenTransitions.register();
-    }
+         }
+      });
+      LevelRenderEvents.COLLECT_SUBMITS.register((CollectSubmits)context -> this.events.post(this.worldRenderEvent.set(context)));
+      LevelRenderEvents.BEFORE_BLOCK_OUTLINE
+         .register(
+            (BeforeBlockOutline)(context, outline) -> !this.events.hasListeners(BlockOutlineEvent.class)
+               || !this.events.post(new BlockOutlineEvent(context, outline)).isCancelled()
+         );
+      ClientPlayConnectionEvents.JOIN.register((Join)(handler, sender, client) -> client.execute(() -> {
+         LastPlayed.recordJoin(client);
+         ServerTips.onJoin();
+      }));
+      ClientPlayConnectionEvents.DISCONNECT.register((Disconnect)(handler, client) -> client.execute(() -> {
+         this.cps.reset();
+         this.events.post(new WorldChangeEvent(null));
+      }));
+      ClientLifecycleEvents.CLIENT_STARTED.register((ClientStarted)client -> {
+         BrandLogo.applyWindowIcon(client);
+         this.accounts.restoreActive();
+      });
+      ClientLifecycleEvents.CLIENT_STOPPING.register((ClientStopping)client -> this.shutdown());
+      TitleScreenBadge.register();
+      ScreenTransitions.register();
+   }
 
-    private void onListenerError(Object owner, Throwable throwable) {
-        if (owner instanceof Module module) {
-            modules.handleModuleFailure(module, throwable);
-        } else {
-            Log.error("Event listener of " + owner.getClass().getSimpleName() + " failed", throwable);
-        }
-    }
+   private void onListenerError(Object owner, Throwable throwable) {
+      if (owner instanceof Module module) {
+         this.modules.handleModuleFailure(module, throwable);
+      } else {
+         Log.error("Event listener of " + owner.getClass().getSimpleName() + " failed", throwable);
+      }
+   }
 
-    private void shutdown() {
-        Log.info("Saving configuration and shutting down");
-        try {
-            config.saveAll();
-        } catch (Throwable t) {
-            Log.error("Failed to save configuration on shutdown", t);
-        }
-        modules.shutdown();
-        mods.onShutdown();
-        notifications.clear();
-    }
+   private void shutdown() {
+      Log.info("Saving configuration and shutting down");
 
-    public EventManager events() {
-        return events;
-    }
+      try {
+         this.config.saveAll();
+      } catch (Throwable var2) {
+         Log.error("Failed to save configuration on shutdown", var2);
+      }
 
-    public ModuleManager modules() {
-        return modules;
-    }
+      this.modules.shutdown();
+      this.mods.onShutdown();
+      this.notifications.clear();
+   }
 
-    public ConfigManager config() {
-        return config;
-    }
+   public EventManager events() {
+      return this.events;
+   }
 
-    public KeybindManager keybinds() {
-        return keybinds;
-    }
+   public ModuleManager modules() {
+      return this.modules;
+   }
 
-    public HudManager hud() {
-        return hud;
-    }
+   public ConfigManager config() {
+      return this.config;
+   }
 
-    public NotificationManager notifications() {
-        return notifications;
-    }
+   public KeybindManager keybinds() {
+      return this.keybinds;
+   }
 
-    public CpsTracker cps() {
-        return cps;
-    }
+   public HudManager hud() {
+      return this.hud;
+   }
 
-    public AccountManager accounts() {
-        return accounts;
-    }
+   public NotificationManager notifications() {
+      return this.notifications;
+   }
 
-    public com.nightshade.waypoint.WaypointManager waypoints() {
-        return waypoints;
-    }
+   public CpsTracker cps() {
+      return this.cps;
+   }
 
-    public ProfileManager profiles() {
-        return profiles;
-    }
+   public AccountManager accounts() {
+      return this.accounts;
+   }
 
-    public ModFileManager mods() {
-        return mods;
-    }
+   public WaypointManager waypoints() {
+      return this.waypoints;
+   }
 
-    public FrameTimeTracker frameTimes() {
-        return frameTimes;
-    }
+   public ProfileManager profiles() {
+      return this.profiles;
+   }
 
-    public boolean isInitialized() {
-        return initialized;
-    }
+   public ModFileManager mods() {
+      return this.mods;
+   }
+
+   public FrameTimeTracker frameTimes() {
+      return this.frameTimes;
+   }
+
+   public boolean isInitialized() {
+      return this.initialized;
+   }
 }

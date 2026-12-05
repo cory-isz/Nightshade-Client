@@ -2,75 +2,71 @@ package com.nightshade.module.utility;
 
 import com.nightshade.event.events.TickEvent;
 import com.nightshade.event.events.WorldChangeEvent;
+import com.nightshade.gui.menu.QuickPlayScreen;
 import com.nightshade.module.Module;
 import com.nightshade.module.ModuleCategory;
 import com.nightshade.module.setting.NumberSetting;
 import com.nightshade.util.EffectProbe;
-
 import java.util.Locale;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ServerData;
 
-/** Hypixel helpers that only send normal chat commands: a Quick Play menu and Auto Tip. */
 public final class HypixelTools {
-    private HypixelTools() {
-    }
+   public static boolean testHypixel;
 
-    /** Tests set this to exercise the Hypixel tools in an offline world. */
-    public static boolean testHypixel;
+   private HypixelTools() {
+   }
 
-    /** True when you are on a Hypixel server. */
-    public static boolean onHypixel() {
-        var mc = net.minecraft.client.Minecraft.getInstance();
-        if (testHypixel) {
-            return mc.getConnection() != null;
-        }
-        var server = mc.getCurrentServer();
-        return mc.getConnection() != null && server != null && server.ip != null
-                && server.ip.toLowerCase(Locale.ROOT).contains("hypixel.net");
-    }
+   public static boolean onHypixel() {
+      Minecraft mc = Minecraft.getInstance();
+      if (testHypixel) {
+         return mc.getConnection() != null;
+      } else {
+         ServerData server = mc.getCurrentServer();
+         return mc.getConnection() != null && server != null && server.ip != null && server.ip.toLowerCase(Locale.ROOT).contains("hypixel.net");
+      }
+   }
 
-    /** Press its key to open the Quick Play menu: join any game mode with one click. */
-    public static final class QuickPlay extends Module {
-        public QuickPlay() {
-            super("Quick Play", "Press to pick a Hypixel game mode and join it in one click", ModuleCategory.UTILITY);
-        }
+   public static final class AutoTip extends Module {
+      private final NumberSetting every = this.add(new NumberSetting("Every", "How often to tip", 20.0, 15.0, 60.0, 5.0, " min"));
+      private long nextTip;
 
-        @Override
-        public boolean isToggleable() {
-            return false;
-        }
+      public AutoTip() {
+         super("Auto Tip", "Tips active Hypixel boosters every few minutes (sends /tip all)", ModuleCategory.UTILITY);
+         this.listen(WorldChangeEvent.class, event -> this.nextTip = System.currentTimeMillis() + 60000L);
+         this.listen(TickEvent.Post.class, event -> {
+            if (HypixelTools.onHypixel() && System.currentTimeMillis() >= this.nextTip) {
+               this.nextTip = System.currentTimeMillis() + this.every.intValue() * 60000L;
+               mc.getConnection().sendCommand("tip all");
+               EffectProbe.hit(this.getName());
+            }
+         });
+      }
 
-        @Override
-        public void onAction() {
-            mc.setScreen(new com.nightshade.gui.menu.QuickPlayScreen(mc.screen));
-            EffectProbe.hit(getName());
-        }
-    }
+      @Override
+      protected void onEnable() {
+         this.nextTip = System.currentTimeMillis() + 60000L;
+      }
 
-    /** Sends /tip all now and then on Hypixel, which thanks the players whose coin boosters are running. */
-    public static final class AutoTip extends Module {
-        private final NumberSetting every = add(new NumberSetting("Every", "How often to tip", 20, 15, 60, 5, " min"));
-        private long nextTip;
+      public void tipSoonForTest() {
+         this.nextTip = 0L;
+      }
+   }
 
-        public AutoTip() {
-            super("Auto Tip", "Tips active Hypixel boosters every few minutes (sends /tip all)", ModuleCategory.UTILITY);
-            listen(WorldChangeEvent.class, event -> nextTip = System.currentTimeMillis() + 60_000L); // first tip a minute after joining
-            listen(TickEvent.Post.class, event -> {
-                if (!onHypixel() || System.currentTimeMillis() < nextTip) {
-                    return;
-                }
-                nextTip = System.currentTimeMillis() + every.intValue() * 60_000L;
-                mc.getConnection().sendCommand("tip all");
-                EffectProbe.hit(getName());
-            });
-        }
+   public static final class QuickPlay extends Module {
+      public QuickPlay() {
+         super("Quick Play", "Press to pick a Hypixel game mode and join it in one click", ModuleCategory.UTILITY);
+      }
 
-        @Override
-        protected void onEnable() {
-            nextTip = System.currentTimeMillis() + 60_000L;
-        }
-        /** For the self-test: tip on the next tick instead of a minute after joining. */
-        public void tipSoonForTest() {
-            nextTip = 0;
-        }
-    }
+      @Override
+      public boolean isToggleable() {
+         return false;
+      }
+
+      @Override
+      public void onAction() {
+         mc.setScreen(new QuickPlayScreen(mc.screen));
+         EffectProbe.hit(this.getName());
+      }
+   }
 }
