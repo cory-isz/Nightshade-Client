@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.function.Predicate;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 
 public final class Shop {
    public static final int DAILY_SLOTS = 6;
@@ -55,6 +57,84 @@ public final class Shop {
    public static String format(long millis) {
       long mins = millis / 60000L;
       return mins >= 1440L ? mins / 1440L + "d " + mins % 1440L / 60L + "h" : mins / 60L + "h " + mins % 60L + "m";
+   }
+
+   // The server decides what is for sale. Its rotation is built from its own item list, so a client with a different
+   // catalog works out different picks and every purchase gets refused; use the server's shop whenever we have it.
+   private static volatile JsonObject server;
+   private static volatile long serverFetchedAt;
+   private static final Map<String, Integer> SERVER_OFF = new HashMap<>();
+   private static List<Catalog.Item> serverDaily = List.of();
+   private static List<Catalog.Item> serverWeekly = List.of();
+   private static List<Catalog.Item> serverBundle = List.of();
+   private static Catalog.Item serverFlash;
+   private static JsonObject applied;
+
+   private static boolean serverShop() {
+      if (dayOverride != null || nowOverride != null || flashSlotOverride != null) {
+         return false;
+      }
+      long nowMs = System.currentTimeMillis();
+      JsonObject s = server;
+      boolean stale = s == null || !s.has("day") || s.get("day").getAsLong() != today()
+         || nowMs - serverFetchedAt > (s.has("resets") && s.getAsJsonObject("resets").has("flash")
+            ? Math.max(60000L, s.getAsJsonObject("resets").get("flash").getAsLong()) : 600000L);
+      if (stale && nowMs - serverFetchedAt > 60000L) {
+         serverFetchedAt = nowMs;
+         Thread t = new Thread(() -> {
+            JsonObject r = CloudSync.shopForTest();
+            if (r != null && r.has("day") && r.has("daily")) {
+               server = r;
+            }
+         }, "Nightshade shop");
+         t.setDaemon(true);
+         t.start();
+      }
+      if (s == null || !s.has("day") || s.get("day").getAsLong() != today()) {
+         return false;
+      }
+      if (s != applied) {
+         synchronized (SERVER_OFF) {
+            SERVER_OFF.clear();
+            serverDaily = picks(s, "daily");
+            serverWeekly = picks(s, "weekly");
+            serverFlash = null;
+            if (s.has("flash") && s.get("flash").isJsonObject()) {
+               JsonObject f = s.getAsJsonObject("flash");
+               serverFlash = Catalog.byId(f.get("id").getAsString());
+               if (serverFlash != null && f.has("off")) {
+                  SERVER_OFF.put(serverFlash.id, f.get("off").getAsInt());
+               }
+            }
+            List<Catalog.Item> b = new ArrayList<>();
+            if (s.has("bundle") && s.get("bundle").isJsonObject() && s.getAsJsonObject("bundle").has("items")) {
+               for (JsonElement e : s.getAsJsonObject("bundle").getAsJsonArray("items")) {
+                  Catalog.Item i = Catalog.byId(e.getAsString());
+                  if (i != null) {
+                     b.add(i);
+                  }
+               }
+            }
+            serverBundle = b;
+            applied = s;
+         }
+      }
+      return true;
+   }
+
+   private static List<Catalog.Item> picks(JsonObject s, String key) {
+      List<Catalog.Item> out = new ArrayList<>();
+      if (s.has(key) && s.get(key).isJsonArray()) {
+         for (JsonElement e : s.getAsJsonArray(key)) {
+            JsonObject o = e.getAsJsonObject();
+            Catalog.Item i = Catalog.byId(o.get("id").getAsString());
+            if (i != null) {
+               out.add(i);
+               SERVER_OFF.put(i.id, o.has("off") ? o.get("off").getAsInt() : 0);
+            }
+         }
+      }
+      return out;
    }
 
    private static void refresh() {
@@ -110,11 +190,17 @@ public final class Shop {
    }
 
    public static List<Catalog.Item> daily() {
+      if (serverShop()) {
+         return serverDaily;
+      }
       refresh();
       return daily;
    }
 
    public static List<Catalog.Item> weekly() {
+      if (serverShop()) {
+         return serverWeekly;
+      }
       refresh();
       return weekly;
    }
@@ -181,6 +267,9 @@ public final class Shop {
    }
 
    public static Catalog.Item flash() {
+      if (serverShop()) {
+         return serverFlash;
+      }
       List<Catalog.Item> all = new ArrayList<>();
 
       for (Catalog.Item i : Catalog.all()) {
@@ -205,6 +294,9 @@ public final class Shop {
    }
 
    public static List<Catalog.Item> bundle() {
+      if (serverShop()) {
+         return serverBundle;
+      }
       long w = week(today());
       Random r = new Random(w * 2685821657736338717L ^ 724254L);
       List<Catalog.Item> out = new ArrayList<>();
@@ -294,6 +386,10 @@ public final class Shop {
    public static int discount(Catalog.Item i) {
       if (i == null || i.free() || i.remote) {
          return 0;
+      } else if (serverShop()) {
+         synchronized (SERVER_OFF) {
+            return SERVER_OFF.getOrDefault(i.id, 0);
+         }
       } else if (i == featured()) {
          return 40;
       } else if (i == flash()) {

@@ -155,7 +155,7 @@ class Model:
                 "bones": self.bones,
             }],
             "animations": self.anims,
-            "nightshade": {"origin": self.origin, "scale": self.scale},
+            "nightshade": {"origin": self.origin, "scale": self.scale, **({"ground": self.ground} if getattr(self, "ground", 0) else {})},
         }
 
 

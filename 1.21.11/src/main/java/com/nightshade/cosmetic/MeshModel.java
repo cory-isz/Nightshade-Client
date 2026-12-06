@@ -29,6 +29,8 @@ public final class MeshModel {
 
    public final String id;
    public final float scale;
+   /** Pixels from the model's origin down to its feet; above 0 means the pet walks on the ground. */
+   public final float ground;
    public final boolean hasGlow;
    final List<Bone> bones = new ArrayList<>();
    final Map<String, Anim> anims = new HashMap<>();
@@ -36,6 +38,7 @@ public final class MeshModel {
    private MeshModel() {
       this.id = "";
       this.scale = 1.0F;
+      this.ground = 0.0F;
       this.hasGlow = false;
    }
 
@@ -48,6 +51,7 @@ public final class MeshModel {
       JsonObject ns = root.has("nightshade") ? root.getAsJsonObject("nightshade") : new JsonObject();
       float[] origin = ns.has("origin") ? vec(ns.get("origin")) : new float[]{0.0F, 24.0F, 0.0F};
       this.scale = ns.has("scale") ? ns.get("scale").getAsFloat() : 1.0F;
+      this.ground = ns.has("ground") ? ns.get("ground").getAsFloat() : 0.0F;
       Map<String, Integer> index = new HashMap<>();
       Map<String, float[]> pivots = new HashMap<>();
       boolean glow = false;

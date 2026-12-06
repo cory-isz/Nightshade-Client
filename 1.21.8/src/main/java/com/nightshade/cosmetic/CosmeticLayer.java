@@ -314,9 +314,14 @@ public final class CosmeticLayer extends RenderLayer<PlayerRenderState, PlayerMo
       pose.pushPose();
       float bob = (float)Math.sin(t * 0.08F) * 0.06F * (1.0F - 0.6F * sleep);
       pose.mulPose(Axis.YP.rotationDegrees(trail));
-      pose.translate(-0.78F, -0.5F + bob + 0.2F * sleep - hop, 0.12F + recoil);
+      MeshModel gm = MeshModel.of(id);
+      boolean ground = gm != null && gm.ground > 0.0F;
+      // walking pets stand on the ground beside your feet (1.5 blocks below the model origin) instead of hovering
+      pose.translate(-0.78F, ground ? 1.5F - gm.ground * gm.scale / 16.0F - hop : -0.5F + bob + 0.2F * sleep - hop, 0.12F + recoil);
       pose.mulPose(Axis.YP.rotationDegrees((float)Math.sin(t * 0.03F) * 18.0F * (1.0F - sleep) + spin));
-      pose.mulPose(Axis.ZP.rotationDegrees((float)Math.sin(t * 0.05F) * 4.0F + 22.0F * sleep));
+      if (!ground) {
+         pose.mulPose(Axis.ZP.rotationDegrees((float)Math.sin(t * 0.05F) * 4.0F + 22.0F * sleep));
+      }
       if (mesh(pose, out, light, overlay, id, Catalog.Category.COMPANIONS, t, "idle", "sleep", sleep)) {
          pose.popPose();
          return;

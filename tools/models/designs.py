@@ -1163,6 +1163,7 @@ def pet_wisp():
 @model
 def pet_slime():
     m = pet("pet_slime")
+    m.ground = 5.6  # walks on the ground
     b = m.bone("body", [0, -3, 0])
     m.cube(b, [-2.6, -5.6, -2.6], [5.2, 5.2, 5.2], Paint.field(lambda u, v: rgba(mix("#8af06a", "#4fc23a", v), 255), noise=4))
     m.cube(b, [-1.6, -4.6, -1.6], [3.2, 3.2, 3.2], Paint.grad("#4fb83a", "#3a9a2c", edge=0.0, noise=3))
@@ -1590,6 +1591,7 @@ def h_winter_frost_crown():
 @model
 def pet_winter_globe():
     m = pet("pet_winter_globe")
+    m.ground = 4.0  # walks on the ground
     b = m.bone("globe", [0, 0, 0])
     wood = Paint.grad("#8a5a32", "#5a3618", edge=0.2, noise=4, shine=0.15)
     lathe(m, b, 0, 0, -4.0, [(0.6, 3.0), (0.9, 2.7), (0.4, 2.9)], wood, sides=2)
@@ -1615,6 +1617,7 @@ def pet_winter_globe():
 @model
 def pet_winter_reindeer():
     m = pet("pet_winter_reindeer")
+    m.ground = 3.9  # walks on the ground
     fur = Paint.grad("#9a6a40", "#6e4626", edge=0.15, noise=5)
     light = Paint.grad("#e8d2b0", "#c8a87e", edge=0.1, noise=4)
     b = m.bone("body", [0, 0, 0])
