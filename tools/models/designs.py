@@ -1081,56 +1081,73 @@ def pet_dragon():
 
 @model
 def w_mech():
-    """Our own take on mechanical wings: a piston arm carrying hinged steel blades with glowing cyan tips."""
-    m = Model("mech", tex=512, density=4)
+    """Mecha wings: an armoured thruster pack and jointed hydraulic arm carrying angular armour blades with glowing
+    icy edges that fan open in flight."""
+    m = Model("mech", tex=1024, density=4)
     names = []
-    steel = Paint.grad("#5b616c", "#2c3038", edge=0.3, noise=3, shine=0.18)
-    dark = Paint.grad("#3a3f48", "#1f2228", edge=0.3, noise=3)
-    piston = Paint.grad("#c9ced6", "#8a919c", edge=0.15, noise=2, shine=0.3)
+    armour = Paint.field(lambda u, v: rgba(mix(mix("#565c66", "#2a2d33", v), "#14161a",
+                                               0.8 * ((np.abs(u - 0.5) > 0.44) | (np.abs(v - 0.5) > 0.44))), 255), noise=2)
+    frame = Paint.grad("#3a3e45", "#1c1e22", edge=0.35, noise=2, shine=0.12)
+    rod = Paint.grad("#d6dbe2", "#8e96a2", edge=0.1, noise=2, shine=0.35)
+    glow = Paint.field(lambda u, v: rgba(mix("#d8fbff", "#33d6ff", v), 255), noise=3)
 
     def blade(u, v):
         x = np.abs(u - 0.5) * 2
-        col = mix("#6a717d", "#2f343c", smooth(v, 0.0, 0.9))
-        col = mix(col, "#a9b2bf", smooth(x, 0.7, 0.95) * (1 - v))       # bevelled edges
-        col = mix(col, "#1a1d22", 0.8 * (np.abs(v - 0.35) < 0.012))      # panel seam
-        col = mix(col, "#1a1d22", 0.8 * ((np.abs(v - 0.12) < 0.03) & (np.abs(u - 0.5) < 0.08)))  # rivet
-        tip = v > 1 - (1 - x) * 0.16 - 0.84                                # chiselled point
-        return rgba(col, alpha(tip | (v < 0.84)) * (v < 1 - x * 0.16))
+        col = mix("#3a3f47", "#5c636e", smooth(v, 0.0, 0.5))
+        col = mix(col, "#b7c6d6", smooth(v, 0.55, 0.85))
+        col = mix(col, "#14161a", 0.85 * (np.abs(v - 0.3) < 0.01))                     # panel lines
+        col = mix(col, "#14161a", 0.85 * (np.abs(v - 0.55) < 0.01))
+        col = mix(col, "#14161a", 0.85 * ((np.abs(u - 0.5) < 0.02) & (v > 0.3) & (v < 0.55)))
+        col = mix(col, "#e6c34a", 0.9 * ((v > 0.08) & (v < 0.14) & (np.sin(u * 30 + v * 60) > 0)))  # hazard band
+        col = mix(col, "#14161a", 0.7 * (x > 0.88))                                     # hard edge
+        point = v < 1.0 - 0.25 * x                                                      # chiselled point
+        return rgba(col, alpha(point))
     blade_p = Paint.field(blade, noise=2)
-    tip_p = Paint.field(lambda u, v: rgba(mix("#bff8ff", "#2fd8ff", v), 255), noise=4)
     idle_extra, fly_extra = {}, {}
     for side, s in SIDES:
         bone = f"{side}_wing"
         m.bone(bone, [s * 2, 22.5, 2.6])
         names.append((bone, s, 0.0))
         w = m.bones[-1]
-        g = m.bone(f"glow_{side}_core", [s * 2, 22.5, 2.6], parent=bone)
-        # shoulder housing with a vent, and the piston arm rising out to the wrist
-        m.cube(w, [s * 2 - (2.4 if s < 0 else 0), 21.2, 2.4], [2.4, 3.0, 1.8], dark)
-        m.cube(g, [s * 3.2 - 0.6, 21.8, 4.21], [1.2, 1.6, 0.1], Paint.field(
-            lambda u, v: rgba(mix("#9ff4ff", "#2fd8ff", v), alpha(np.sin(v * 18) > -0.3)), noise=0))
-        wrist = [s * 12.5, 28.0, 3.4]
-        seg(m, w, [s * 3.2, 23.2, 3.3], [s * 7.5, 26.0, 3.3], 1.6, steel, depth=1.4)
-        seg(m, w, [s * 7.5, 26.0, 3.3], wrist, 1.3, steel, depth=1.2)
-        seg(m, w, [s * 3.6, 22.4, 3.0], [s * 7.0, 24.9, 3.0], 0.5, piston)   # piston rod under the arm
-        m.cube(w, [s * 7.5 - 0.9, 25.1, 2.5], [1.8, 1.8, 1.8], dark)          # elbow joint
-        # six hinged blades, each on its own bone so they can fan open in flight
-        for i in range(6):
-            t = i / 5
-            hx, hy = s * (4.0 + t * 8.5), 24.0 + t * 4.0
-            length = 9.0 + t * 5.0
-            b = m.bone(f"{side}_blade{i}", [hx, hy, 3.6 + 0.12 * i], parent=bone)
-            rot = (0, 0, -s * (6 + i * 7))
-            piv = [hx, hy, 3.6]
-            m.cube(b, [hx - 1.1, hy - length, 3.5 + 0.12 * i], [2.2, length, 0.35], blade_p, rotation=rot, pivot=piv,
-                   faces=("north", "south", "east", "west", "down"))
-            gb = m.bone(f"glow_{side}_tip{i}", [hx, hy, 3.6], parent=f"{side}_blade{i}")
-            m.cube(gb, [hx - 0.25, hy - length + 0.4, 3.45 + 0.12 * i], [0.5, length * 0.35, 0.45], tip_p,
-                   rotation=rot, pivot=piv)
-            m.cube(b, [hx - 0.6, hy - 0.6, 3.3 + 0.12 * i], [1.2, 1.2, 0.8], piston)  # hinge
-            idle_extra[f"{side}_blade{i}"] = {"rotation": wave(-s * 1.5, 3.0, phase=i * 0.5, axis=2)}
-            fly_extra[f"{side}_blade{i}"] = {"rotation": wave(-s * 6, 0.9, axis=2, offset=s * i * 3.0)}
-    wing_anims(m, names, idle=(3, 3.0, 20), fly=(22, 0.9, 6))
+        g = m.bone(f"glow_{side}_lights", [s * 2, 22.5, 2.6], parent=bone)
+        # thruster pack on the back with two nozzles pointing down
+        m.cube(w, [s * 2 - (3.2 if s < 0 else 0), 19.5, 2.2], [3.2, 5.0, 2.6], armour)
+        for nz in (0.8, 2.4):
+            nx = s * (2 + nz)
+            prism(m, w, nx, 3.5, 18.2, 1.4, 0.75, rod, sides=2, top=False)
+            m.cube(g, [nx - 0.45, 18.15, 3.05], [0.9, 0.1, 0.9], glow)
+        m.cube(g, [s * 3.6 - 0.9, 23.2, 4.81], [1.8, 0.35, 0.1], glow)                 # status light
+        # jointed arm: shoulder, elbow, wrist, with hydraulic rods alongside
+        sh, el, wr = [s * 4.0, 24.0, 3.4], [s * 7.5, 28.5, 3.4], [s * 12.0, 31.5, 3.4]
+        seg(m, w, sh, el, 2.0, frame, depth=1.6)
+        seg(m, w, el, wr, 1.7, frame, depth=1.4)
+        seg(m, w, [s * 4.2, 22.8, 2.4], [s * 7.8, 27.2, 2.4], 0.5, rod)
+        seg(m, w, [s * 7.8, 27.2, 2.4], [s * 11.5, 30.2, 2.4], 0.45, rod)
+        for j, r in ((sh, 1.4), (el, 1.3), (wr, 1.1)):
+            m.cube(w, [j[0] - r, j[1] - r, j[2] - r], [2 * r, 2 * r, 2 * r], armour)
+            m.cube(g, [j[0] - 0.4, j[1] - 0.4, j[2] + r], [0.8, 0.8, 0.1], glow)
+        # armour plates over the arm
+        for i in range(4):
+            t = i / 3
+            px, py = s * (4.5 + t * 7.0), 25.5 + t * 5.5
+            m.cube(w, [px - 1.3, py - 2.6, 4.3], [2.6, 3.4, 0.6], armour, rotation=(0, 0, -s * (36 - i * 4)),
+                   pivot=[px, py, 4.6])
+        # seven angular blades, each hinged on its own bone so they fan open in flight
+        for i in range(7):
+            t = i / 6
+            hx, hy = s * (4.2 + t * 7.6), 24.5 + t * 6.8
+            length = 10.0 + t * 7.0
+            b = m.bone(f"{side}_blade{i}", [hx, hy, 3.6], parent=bone)
+            gb = m.bone(f"glow_{side}_edge{i}", [hx, hy, 3.6], parent=f"{side}_blade{i}")
+            rot = (0, 0, -s * (4 + i * 7))
+            m.cube(b, [hx - 1.25, hy - length, 3.3 + 0.1 * i], [2.5, length, 0.6], blade_p, rotation=rot,
+                   pivot=[hx, hy, 3.6], faces=("north", "south", "east", "west", "down"))
+            m.cube(gb, [hx - (1.35 if s > 0 else -1.05), hy - length + 1.0, 3.25 + 0.1 * i], [0.3, length * 0.45, 0.7],
+                   glow, rotation=rot, pivot=[hx, hy, 3.6])                                 # glowing outer edge
+            m.cube(b, [hx - 0.8, hy - 0.8, 3.0 + 0.1 * i], [1.6, 1.6, 1.2], rod)            # hinge
+            idle_extra[f"{side}_blade{i}"] = {"rotation": wave(-s * 1.2, 3.0, phase=i * 0.4, axis=2)}
+            fly_extra[f"{side}_blade{i}"] = {"rotation": wave(-s * 5, 0.9, axis=2, offset=s * i * 3.0)}
+    wing_anims(m, names, idle=(3, 3.0, 18), fly=(20, 0.9, 6))
     m.anims["animation.mech.idle"]["bones"].update(idle_extra)
     m.anims["animation.mech.fly"]["bones"].update(fly_extra)
     return m
