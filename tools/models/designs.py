@@ -47,7 +47,7 @@ def wing_wave(s, amp, period, phase=0.0, offset=0.0, lift=0.0, snap=0.0, steps=N
         th = 2 * math.pi * i / steps + phase
         w = th + snap * math.sin(th)
         v = [round(0.25 * lift * math.sin(2 * w), 3),
-             round(s * offset - s * amp * math.sin(w), 3),
+             round(s * amp * math.sin(w) - s * offset, 3),  # -s * angle sweeps the tip backwards, away from the body
              round(s * lift * math.sin(w - 0.9), 3)]
         keys[f"{period * i / steps:.4f}".rstrip("0").rstrip(".") if i else "0.0"] = {"post": v, "lerp_mode": "catmullrom"}
     return keys
@@ -61,6 +61,7 @@ def wing_anims(m, names, idle=(4, 3.0, 18), fly=(26, 0.9, 4), phase=0.0):
         a, p, o = idle
         idle_b[bone] = {"rotation": wing_wave(s, a * 1.7, p, phase=ph, offset=o, lift=a * 0.9, snap=0.15)}
         a, p, o = fly
+        o = max(o, a + 2)  # the flap opens to spread wide but never swings forward past the shoulders
         fly_b[bone] = {"rotation": wing_wave(s, a, p, phase=ph, offset=o, lift=a * 0.3, snap=0.4)}
     m.anim("idle", idle[1], idle_b)
     m.anim("fly", fly[1], fly_b)
@@ -401,10 +402,10 @@ def insect(ident, fore_fn, hind_fn, glow=False, fore=(13, 11), hind=(10, 9), idl
         hw, hh = hind
         x0, x1 = s * 1.5, s * (1.5 + fw)
         plane(m, b, x0, x1, 21, 21 + fh, 3.0, Paint.field(fore_fn, noise=2), root_x=x0,
-              rotation=(0, s * tilt[0], -s * 12), pivot=[s * 1.5, 21.5, 3.0])
+              rotation=(0, -s * tilt[0], -s * 12), pivot=[s * 1.5, 21.5, 3.0])
         x1 = s * (1.5 + hw)
         plane(m, b, x0, x1, 21 - hh, 21.5, 3.4, Paint.field(hind_fn, noise=2), root_x=x0,
-              rotation=(0, s * tilt[1], s * 10), pivot=[s * 1.5, 21, 3.4])
+              rotation=(0, -s * tilt[1], s * 10), pivot=[s * 1.5, 21, 3.4])
         if extra:
             extra(m, b, s)
     wing_anims(m, names, idle=idle, fly=fly)
@@ -512,7 +513,7 @@ def w_morpho():
                    parent=f"{'right' if s < 0 else 'left'}_wing")
         sheen = Paint.field(lambda u, v: rgba(mix("#bff6ff", "#7a5cff", u), alpha(lobe(u, v, 0.5, 0.55, 0.36, 0.3)) * 0.35),
                             noise=0)
-        plane(m, g, s * 1.5, s * 14.5, 21, 32, 2.85, sheen, root_x=s * 1.5, rotation=(0, s * 12, -s * 12),
+        plane(m, g, s * 1.5, s * 14.5, 21, 32, 2.85, sheen, root_x=s * 1.5, rotation=(0, -s * 12, -s * 12),
               pivot=[s * 1.5, 21.5, 3.0], thick=0.05)
     return butterfly("morpho", "#2fa6ff", "#0b1e4a", extra=extra)
 
@@ -1530,7 +1531,7 @@ def w_biolume():
                 a = np.where(spots | edge, 255, 120) * inside
                 return rgba(col, a)
             plane(m, lb, s * 2, s * (2 + ln), y0 - 3, y0 + 3, 3.0 + 0.3 * j, Paint.field(fin, noise=0), root_x=s * 2,
-                  rotation=(0, s * 10, -s * (20 - j * 22)), pivot=[s * 2, y0, 3.0 + 0.3 * j])
+                  rotation=(0, -s * 10, -s * (20 - j * 22)), pivot=[s * 2, y0, 3.0 + 0.3 * j])
             idle_x[f"glow_{side}_lobe{j}"] = {"rotation": wave(6, 2.4, phase=j * 0.9, axis=0)}
     wing_anims(m, names, idle=(4, 2.4, 20), fly=(24, 0.9, 6))
     m.anims["animation.biolume.idle"]["bones"].update(idle_x)

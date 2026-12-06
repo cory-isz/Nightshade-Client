@@ -175,7 +175,7 @@ public final class NightshadeOptionsScreen extends NsMenuScreen {
                "telemetry",
                "Telemetry",
                "Data Minecraft sends to Mojang",
-               PixelIcons.ICON_STATS,
+               PixelIcons.ICON_TELEMETRY,
                () -> this.open(new TelemetryInfoScreen(this, o)),
                true,
                false

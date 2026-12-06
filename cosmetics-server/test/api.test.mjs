@@ -89,10 +89,10 @@ check(snap.daily.length === 6 && snap.weekly.length === 2 && snap.daily[0].off =
   const key = createPublicKey({ key: Buffer.from("MCowBQYDK2VwAyEAmmcD1wXU8ZvsO+a0PZ2mzsI1pcpDvg0VloFzFT4ZIaI=", "base64"), format: "der", type: "spki" });
   check(c.status === 200 && verify(null, Buffer.from(c.body.content, "utf8"), key, Buffer.from(c.body.sig, "base64")), "content endpoint serves content signed with the game's key");
   const items = JSON.parse(c.body.content).items;
-  check(items.length === 8 && shop.REMOTE.length === 8, "the Winter set has 8 items (" + items.length + ")");
+  check(items.length === 9 && shop.REMOTE.length === 9, "downloaded content has the 8 Winter items plus the Planetary cape (" + items.length + ")");
   const counts = {};
   for (const i of items) counts[i.category] = (counts[i.category] || 0) + 1;
-  check(counts.WINGS === 2 && counts.CAPES === 2 && counts.HATS === 1 && counts.AURAS === 1 && counts.COMPANIONS === 2, "2 wings, 2 capes, 1 hat, 1 aura, 2 pets");
+  check(counts.WINGS === 2 && counts.CAPES === 3 && counts.HATS === 1 && counts.AURAS === 1 && counts.COMPANIONS === 2, "2 wings, 3 capes, 1 hat, 1 aura, 2 pets");
   check(shop.ITEMS.every((i) => !i.remote) && !shop.daily(day).some((i) => i.remote), "downloaded items never enter the shop rotation");
   const wings = shop.BY_ID.get("winter_frostbite_wings");
   const realNow = Date.now;

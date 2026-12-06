@@ -60,6 +60,9 @@ public final class PixelIcons {
    public static final String[] ICON_STATS = new String[]{
       ".......o.", ".......o.", "....o..o.", "....o..o.", ".o..o..o.", ".o..o..o.", ".o..o..o.", "#########", "........."
    };
+   public static final String[] ICON_TELEMETRY = new String[]{
+      "..#####..", ".#.....#.", "#...o...#", "#..ooo..#", "#.o.o.o.#", ".###o###.", "....o....", "....o....", "........."
+   };
    public static final String[] ICON_TROPHY = new String[]{
       "#.#####.#", "#.#ooo#.#", ".##ooo##.", "..#ooo#..", "...###...", "....#....", "....#....", "..#####..", "........."
    };

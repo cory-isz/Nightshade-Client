@@ -11,7 +11,7 @@ For Minecraft 1.21.8, 1.21.11, 26.1, 26.2 and 26.3.
 - Fairy Wings got an iridescent shimmer.
 
 ## Cosmetics animation overhaul
-- **Wings:** a soft breathing flutter when you stand still and a full, rolling flap with a quick downstroke when you fly. Feathers and blades ripple one after another instead of moving as one piece.
+- **Wings:** a soft breathing flutter when you stand still and a full, rolling flap with a quick downstroke when you fly. Feathers and blades ripple one after another instead of moving as one piece, and wings always sweep back and out from your back instead of curling round your sides.
 - **Pets:** walking pets trot beside you on the ground and lie down when you stop; flying pets lean into your movement, drift back as you run and follow your jumps.
 - Everything blends smoothly between standing, walking and flying, with no snapping.
 
@@ -32,6 +32,7 @@ For Minecraft 1.21.8, 1.21.11, 26.1, 26.2 and 26.3.
 - The green "online" dot no longer shows for servers that can't be reached.
 - Menus fit properly at large GUI scales and small window sizes.
 - Search text no longer overlaps its icon; setup wizard cards are no longer half empty.
+- Telemetry in Options has its own icon instead of reusing the Boost FPS one.
 
 ## Also new since 1.40
 - **Share your profile (1.44):** copy a code with your modules, settings, keybinds and HUD; friends import it in one click.
