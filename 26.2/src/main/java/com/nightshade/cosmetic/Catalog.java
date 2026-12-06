@@ -145,7 +145,6 @@ public final class Catalog {
       wing("archangel", "Archangel Wings", Catalog.Tier.LEGENDARY, 2500, "Huge layered wings of soft white feathers");
       wing("devil", "Devil Wings", Catalog.Tier.LEGENDARY, 2500, "Ragged crimson bat wings on black bones");
       wing("elder_dragon", "Elder Dragon Wings", Catalog.Tier.MYTHIC, 6000, "Weathered stone-grey dragon wings with clawed tips");
-      wing("wyvern", "Wyvern Wings", Catalog.Tier.LEGENDARY, 2500, "Storm-blue wyvern wings with bone fingers");
       cape("cape_moon", "Nightshade Cape", Catalog.Tier.FREE, 0, "The Nightshade moon, raised in 3D");
       cape("cape_stars", "Starfall Cape", Catalog.Tier.COMMON, 300, "Glowing stars on a midnight cape");
       cape("cape_dusk", "Dusk Cape", Catalog.Tier.COMMON, 300, "Violet fading into sunset orange");
