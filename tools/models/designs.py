@@ -37,14 +37,31 @@ def rgba(col, a=None):
 SIDES = (("right", -1), ("left", 1))
 
 
+def wing_wave(s, amp, period, phase=0.0, offset=0.0, lift=0.0, snap=0.0, steps=None):
+    """Keys for one wing: a fold sine on y with a quicker downstroke (snap), a lagging lift on z and a little twist
+    on x, so the wing rolls through the flap instead of swinging like a door."""
+    # keys at least ~0.1 s apart: Blockbench snaps keyframes to its frame grid and would merge closer ones
+    steps = steps or max(8, min(16, int(period / 0.1) // 2 * 2))
+    keys = {}
+    for i in range(steps + 1):
+        th = 2 * math.pi * i / steps + phase
+        w = th + snap * math.sin(th)
+        v = [round(0.25 * lift * math.sin(2 * w), 3),
+             round(s * offset - s * amp * math.sin(w), 3),
+             round(s * lift * math.sin(w - 0.9), 3)]
+        keys[f"{period * i / steps:.4f}".rstrip("0").rstrip(".") if i else "0.0"] = {"post": v, "lerp_mode": "catmullrom"}
+    return keys
+
+
 def wing_anims(m, names, idle=(4, 3.0, 18), fly=(26, 0.9, 4), phase=0.0):
-    """Fold-back idle and strong flap for each (bone, side) pair. idle/fly: (amplitude, period, rest angle)."""
+    """A breathing idle flutter and a strong rolling flap for each (bone, side) pair. idle/fly: (amplitude, period,
+    rest angle)."""
     idle_b, fly_b = {}, {}
     for bone, s, ph in names:
         a, p, o = idle
-        idle_b[bone] = {"rotation": wave(-s * a, p, phase=ph, axis=1, offset=s * o)}
+        idle_b[bone] = {"rotation": wing_wave(s, a * 1.7, p, phase=ph, offset=o, lift=a * 0.9, snap=0.15)}
         a, p, o = fly
-        fly_b[bone] = {"rotation": wave(-s * a, p, phase=ph, axis=1, offset=s * o)}
+        fly_b[bone] = {"rotation": wing_wave(s, a, p, phase=ph, offset=o, lift=a * 0.3, snap=0.4)}
     m.anim("idle", idle[1], idle_b)
     m.anim("fly", fly[1], fly_b)
 
@@ -421,19 +438,28 @@ def w_bee():
 
 @model
 def w_fairy():
+    def film(u, v, seed):
+        # iridescent film: pink at the root, violet across the middle, cyan at the edge, with dark veins and sparkles
+        r = np.sqrt((u - 0.1) ** 2 + (v - 0.5) ** 2)
+        col = mix("#ff9ae6", "#a58bff", smooth(r, 0.1, 0.55))
+        col = mix(col, "#7fe8ff", smooth(r, 0.5, 0.85))
+        col = mix(col, "#ffffff", 0.25 * (np.sin(u * 14 + v * 9) * 0.5 + 0.5))
+        col = mix(col, "#5b3a9e", 0.7 * veins(u, v, 4, 0.025))
+        rng = np.random.default_rng(seed)
+        col = mix(col, "#ffffff", rng.random(u.shape) > 0.988)
+        return col
+
     def fore(u, v):
         inside = lobe(u, v, 0.55, 0.55, 0.47, 0.42)
-        col = mix("#f4e8ff", "#b9e8ff", u)
         rim = ~lobe(u, v, 0.55, 0.55, 0.43, 0.37)
-        col = mix(col, "#ffffff", 0.9 * rim)
-        return rgba(col, np.where(inside, np.where(rim, 250, 110), 0))
+        col = mix(film(u, v, 3), "#fff4d6", 0.85 * rim)
+        return rgba(col, np.where(inside, np.where(rim, 255, 175), 0))
 
     def hind(u, v):
         inside = lobe(u, v, 0.45, 0.4, 0.42, 0.36, tail=(0.8, 0.98, 0.12))
-        col = mix("#ffe6fb", "#c7f0ff", u)
         rim = ~lobe(u, v, 0.45, 0.4, 0.38, 0.31)
-        col = mix(col, "#ffffff", 0.9 * rim)
-        return rgba(col, np.where(inside, np.where(rim, 250, 110), 0))
+        col = mix(film(u, v, 4), "#fff4d6", 0.85 * rim)
+        return rgba(col, np.where(inside, np.where(rim, 255, 175), 0))
     return insect("fairy", fore, hind, glow=True, fore=(12, 13), hind=(10, 10), fly=(30, 0.5, 8))
 
 
