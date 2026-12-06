@@ -7,7 +7,7 @@ import java.security.MessageDigest;
 import net.fabricmc.loader.api.FabricLoader;
 
 public final class OwnerKey {
-   private static final String LOCK = "ef32f926b132fec7ca74bb642602b9b180d6bee15ff53ac9b01ebec0b599d374";
+   private static final String LOCK = "93d4b5cfe0b05f65e6cf1f85a0a28715c64fe2ce5e9b2f846909d706aa7fa8b8";
    private static Boolean cached;
    private static long checkedAt;
 
@@ -38,7 +38,7 @@ public final class OwnerKey {
 
             return MessageDigest.isEqual(
                sb.toString().getBytes(StandardCharsets.US_ASCII),
-               "ef32f926b132fec7ca74bb642602b9b180d6bee15ff53ac9b01ebec0b599d374".getBytes(StandardCharsets.US_ASCII)
+               "93d4b5cfe0b05f65e6cf1f85a0a28715c64fe2ce5e9b2f846909d706aa7fa8b8".getBytes(StandardCharsets.US_ASCII)
             );
          } else {
             return false;
