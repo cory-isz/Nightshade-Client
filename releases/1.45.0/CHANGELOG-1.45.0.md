@@ -4,9 +4,9 @@ For Minecraft 1.21.8, 1.21.11, 26.1, 26.2 and 26.3.
 
 ## 3D cosmetics
 - **Every wing is now a real 3D model** with its own layered design, redrawn as crisp pixel art so it fits right in with Minecraft.
-- **Nine new wings:** Elder Dragon (Mythic), Mech (Mythic), Prism (Mythic), Archangel (Legendary), Devil (Legendary), Clockwork, Biolume, Butterfly and Origami.
-- **Redesigned wings:** Angel, Seraph, Fallen, Phoenix, Moonlit, Frost, Raven, Dusk, Owl, Starlight, Demon, Void, Storm, Dragon, Monarch, Morpho, Luna and Nebula are now big, detailed painted wings, each with its own shape and pattern.
-- **Mech Wings** are a mechanical pack with glowing eyes and seven long steel blades per wing that fade to icy white tips and fan out as you fly.
+- **Eight new wings:** Elder Dragon (Mythic), Mech (Mythic), Prism (Mythic), Archangel (Legendary), Devil (Legendary), Biolume, Butterfly and Origami.
+- **Redesigned wings:** Angel, Seraph, Fallen, Phoenix, Moonlit, Frost, Raven, Dusk, Owl, Starlight, Demon, Void, Storm, Dragon, Monarch, Morpho, Luna, Nebula and Bee are now big, detailed painted wings, each with its own shape and pattern.
+- **Mech Wings** are an armoured shoulder rig with five long steel blades per wing that hang at your back and fade to icy blue tips.
 - **Hats and pets are 3D models too.**
 - **Winter limiteds in 3D:** Frostbite Wings, Northern Lights Wings, Frost Crown, Snow Globe and Little Reindeer.
 - Fairy Wings got an iridescent shimmer.

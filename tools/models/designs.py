@@ -342,21 +342,6 @@ def branch(m, bone, s, pts, thick, paint):
         thick *= 0.85
 
 
-@model
-def w_verdant():
-    def extra(m, wing, glow, s, k, f):
-        bark = Paint.field(lambda u, v: mix("#6b4a2a", "#4a3018", 0.5 + 0.5 * np.sin(v * 30)), noise=5)
-        branch(m, wing, s, [[s * 2, 22.8, 3.4], [s * 5, 25.0, 4.2], [s * 8.5, 25.8, 3.6], [s * 12.5, 28.2, 4.4]], 1.3, bark)
-        leaf = leaf_paint("#7ad35a", "#d8f8b8", seed=5)
-        for j, (t, ang, ln) in enumerate(((0.3, 60, 4), (0.55, 110, 3.5), (0.8, 40, 4.5), (0.95, 140, 3))):
-            x = s * (2 + t * 10.5)
-            y = 23 + t * 5.2
-            m.cube(wing, [x - 1.0, y, 4.3 + 0.1 * j], [2.0, ln, 0.25], leaf, rotation=(20, s * 30, -s * (ang - 90)),
-                   pivot=[x, y, 4.4])
-    return feathered("verdant", "#5fbf4a", "#2f8a2c", "#78d35d", "#4f8f2f",
-                     painter=lambda b, t, seed, **_: leaf_paint(b, "#c8f0a0", seed),
-                     cover_painter=lambda b, t, seed: leaf_paint("#8fdc6a", "#d8f8b8", seed), n=8, lengths=(8, 14),
-                     width=2.8, jitter=0.15, fan=(0, 50), cup=0.45, layers=2, extra=extra)
 
 
 @model
@@ -686,28 +671,6 @@ def w_storm():
 
 # ---------------------------------------------------------------- other wings
 
-@model
-def w_skeletal():
-    m = Model("skeletal", tex=512, density=4)
-    names = []
-    bonep = Paint.grad("#f2ecdc", "#cfc5aa", edge=0.18, noise=6)
-    for side, s in SIDES:
-        bone = f"{side}_wing"
-        m.bone(bone, [s * 2, 22.5, 2.6])
-        names.append((bone, s, 0.0))
-        b = m.bones[-1]
-        g = m.bone(f"glow_{side}_joints", [s * 2, 22.5, 2.6], parent=bone)
-        elbow = [s * 7.5, 26.0, 3.2]
-        wrist = [s * 13.5, 28.5, 3.3]
-        seg(m, b, [s * 2, 22.8, 3.1], elbow, 1.2, bonep)
-        seg(m, b, elbow, wrist, 1.0, bonep)
-        for fx, fy in ((6, 14.5), (10, 12.5), (14.5, 15.5), (16.5, 22)):
-            seg(m, b, wrist, [s * (2 + fx), fy, 3.25], 0.6, bonep)
-            m.cube(g, [s * (2 + fx) - 0.5, fy - 0.5, 2.75], [1.0, 1.0, 1.0], Paint.grad("#9bffcf", "#3cff9e", edge=0.0, noise=6))
-        for j in (elbow, wrist):
-            m.cube(g, [j[0] - 0.75, j[1] - 0.75, j[2] - 0.75], [1.5, 1.5, 1.5], Paint.grad("#9bffcf", "#3cff9e", edge=0.0, noise=6))
-    wing_anims(m, names, idle=(5, 3.2, 20), fly=(30, 1.0, 6))
-    return m
 
 
 @model
@@ -1411,45 +1374,6 @@ def gear(m, bone, c, r, teeth, paint, hub):
     m.cube(bone, [x - 0.6, y - 0.6, z - 0.35], [1.2, 1.2, 0.7], hub)
 
 
-@model
-def w_clockwork():
-    m = Model("clockwork", tex=1024, density=4)
-    names, idle_x, fly_x = [], {}, {}
-    brass = Paint.grad("#f0c96a", "#a87a2a", edge=0.2, noise=4, shine=0.3)
-    copper = Paint.grad("#e08a52", "#8a4a26", edge=0.2, noise=4, shine=0.2)
-    steel = Paint.grad("#9aa2ac", "#5a616b", edge=0.2, noise=3, shine=0.25)
-
-    def plate(u, v):
-        x = np.abs(u - 0.5) * 2
-        col = mix("#d88a4e", "#7a3e1e", v)
-        col = mix(col, "#f2c070", 0.7 * (x > 0.8))
-        rivet = ((np.abs(u - 0.5) < 0.12) & (np.abs((v * 4) % 1 - 0.5) < 0.12))
-        col = mix(col, "#f6dc90", rivet)
-        return rgba(col, alpha(v < 1 - 0.3 * x))
-    plate_p = Paint.field(plate, noise=3)
-    for side, s in SIDES:
-        bone = f"{side}_wing"
-        w = m.bone(bone, [s * 2, 22.5, 2.6])
-        names.append((bone, s, 0.0))
-        seg(m, w, [s * 2.5, 23, 3.2], [s * 7.5, 26.5, 3.2], 1.4, brass)
-        seg(m, w, [s * 7.5, 26.5, 3.2], [s * 13, 29.5, 3.2], 1.1, brass)
-        for j, (c, r, n, turns) in enumerate((([s * 4.0, 23.6, 4.2], 2.2, 10, 1), ([s * 7.5, 26.5, 4.4], 1.6, 8, -2),
-                                              ([s * 10.6, 28.4, 4.2], 1.3, 7, 3))):
-            gb = m.bone(f"{side}_gear{j}", c, parent=bone)
-            gear(m, gb, c, r, n, brass if j != 1 else steel, copper)
-            idle_x[f"{side}_gear{j}"] = {"rotation": spin(6.0, axis=2, turns=turns)}
-        for i in range(7):
-            t = i / 6
-            hx, hy = s * (3.5 + t * 9.0), 23.6 + t * 5.6
-            length = 8 + t * 6
-            pb = m.bone(f"{side}_plate{i}", [hx, hy, 3.4], parent=bone)
-            m.cube(pb, [hx - 1.1, hy - length, 3.2 + 0.1 * i], [2.2, length, 0.35], plate_p,
-                   rotation=(0, s * 10 * t, -s * (4 + i * 6)), pivot=[hx, hy, 3.4])
-            fly_x[f"{side}_plate{i}"] = {"rotation": wave(-s * 4, 0.9, axis=2, offset=s * i * 2.0)}
-    wing_anims(m, names, idle=(3, 6.0, 18), fly=(22, 0.9, 6))
-    m.anims["animation.clockwork.idle"]["bones"].update(idle_x)
-    m.anims["animation.clockwork.fly"]["bones"].update(fly_x)
-    return m
 
 
 @model
