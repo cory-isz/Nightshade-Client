@@ -1,0 +1,40 @@
+{
+ "format_version": "1.8.0",
+ "animations": {
+  "animation.cat_ears.idle": {
+   "loop": true,
+   "animation_length": 4.0,
+   "bones": {
+    "ears": {
+     "rotation": {
+      "0.0": [
+       0,
+       0,
+       0
+      ],
+      "3.4": [
+       0,
+       0,
+       0
+      ],
+      "3.6": [
+       -8,
+       0,
+       0
+      ],
+      "3.8": [
+       0,
+       0,
+       0
+      ],
+      "4.0": [
+       0,
+       0,
+       0
+      ]
+     }
+    }
+   }
+  }
+ }
+}

@@ -65,6 +65,19 @@ class Paint:
         return f
 
     @staticmethod
+    def field(fn, seed=0, noise=3):
+        """fn(u, v) -> (h, w, 4) array from grids u (left to right) and v (top to bottom), both 0..1."""
+        def f(w, h, face):
+            u = np.broadcast_to(np.linspace(0, 1, w)[None, :], (h, w))
+            v = np.broadcast_to(np.linspace(0, 1, h)[:, None], (h, w))
+            img = np.array(fn(u, v), dtype=float)
+            if noise:
+                rng = np.random.default_rng(seed + w * 13 + h)
+                img[..., :3] += rng.normal(0, noise, (h, w, 1))
+            return img
+        return f
+
+    @staticmethod
     def solid(c, edge=0.0):
         return Paint.grad(c, c, edge=edge, noise=0)
 
@@ -82,9 +95,10 @@ class Paint:
 
 
 class Model:
-    def __init__(self, ident, origin=(0, 24, 0), scale=1.0, tex=TEX):
+    def __init__(self, ident, origin=(0, 24, 0), scale=1.0, tex=TEX, density=DENSITY):
         self.id = ident
         self.tex = tex
+        self.density = density
         self.origin = list(origin)
         self.scale = scale
         self.bones = []
@@ -118,7 +132,7 @@ class Model:
                 continue
             if fw <= 0 or fh <= 0:
                 continue
-            w, h = max(1, round(fw * DENSITY)), max(1, round(fh * DENSITY))
+            w, h = max(1, round(fw * self.density)), max(1, round(fh * self.density))
             x, y = self._alloc(w, h)
             painter = (paints or {}).get(face, paint)
             self.atlas[y:y + h, x:x + w] = np.clip(painter(w, h, face), 0, 255)
@@ -143,6 +157,103 @@ class Model:
             "animations": self.anims,
             "nightshade": {"origin": self.origin, "scale": self.scale},
         }
+
+
+def mix(a, b, t):
+    """Blend two colours (hex strings or arrays) by t, which may be an array; returns (..., 4)."""
+    a = rgb(a) if isinstance(a, str) else np.asarray(a, float)
+    b = rgb(b) if isinstance(b, str) else np.asarray(b, float)
+    t = np.asarray(t, float)[..., None]
+    return a * (1 - t) + b * t
+
+
+def seg_rotation(p0, p1):
+    """Bedrock cube rotation that turns a cube standing along +y to point from p0 to p1."""
+    d = np.array(p1, float) - np.array(p0, float)
+    d /= np.linalg.norm(d)
+    # Blockbench shows Bedrock files with x mirrored and x/y rotations negated: solve in its view, then convert back
+    dx, dy, dz = -d[0], d[1], d[2]
+    rx = math.degrees(math.asin(max(-1, min(1, dz))))
+    rz = math.degrees(math.atan2(-dx, dy))
+    return (-rx, 0, rz)
+
+
+def seg(m, bone, p0, p1, thick, paint, depth=None):
+    """A bar from p0 to p1 (Bedrock coordinates)."""
+    p0, p1 = np.array(p0, float), np.array(p1, float)
+    length = float(np.linalg.norm(p1 - p0))
+    mid = (p0 + p1) / 2
+    dz = depth if depth is not None else thick
+    return m.cube(bone, [mid[0] - thick / 2, mid[1] - length / 2, mid[2] - dz / 2], [thick, length, dz], paint,
+                  rotation=seg_rotation(p0, p1), pivot=list(mid))
+
+
+def plane(m, bone, x0, x1, y0, y1, z, paint, root_x=None, rotation=None, pivot=None, thick=0.2):
+    """A flat panel facing backwards/forwards. paint gets u running from root_x to the far end and v top to bottom,
+    on both sides, so wings on either side of the body read the same way."""
+    lo, hi = min(x0, x1), max(x0, x1)
+    root_x = lo if root_x is None else root_x
+    outward = 1 if root_x <= lo + 1e-6 else -1  # +1: u grows with x
+    keep = lambda p: p
+    flipu = lambda p: (lambda w, h, f: p(w, h, f)[:, ::-1])
+    # checked in Blockbench previews: south faces run u along -x, north faces along +x
+    south = flipu(paint) if outward > 0 else keep(paint)
+    north = keep(paint) if outward > 0 else flipu(paint)
+    return m.cube(bone, [lo, y0, z], [hi - lo, y1 - y0, thick], paint, faces=("north", "south"),
+                  paints={"north": north, "south": south}, rotation=rotation, pivot=pivot)
+
+
+def flat(m, bone, x0, x1, z0, z1, y, paint, rotation=None, pivot=None, thick=0.2):
+    """A flat panel facing up/down."""
+    return m.cube(bone, [min(x0, x1), y, min(z0, z1)], [abs(x1 - x0), thick, abs(z1 - z0)], paint, faces=("up", "down"),
+                  rotation=rotation, pivot=pivot)
+
+
+def prism(m, bone, cx, cz, y, height, r, paint, sides=2, top=True):
+    """A roughly round column: `sides` squares turned evenly around y (2 makes an octagon)."""
+    faces = ("north", "south", "east", "west", "up", "down") if top else ("north", "south", "east", "west")
+    w = r * 2 * math.cos(math.pi / (sides * 4))
+    for k in range(sides):
+        m.cube(bone, [cx - w / 2, y, cz - w / 2], [w, height, w], paint, rotation=(0, 90 * k / sides, 0), pivot=[cx, y, cz],
+               faces=faces)
+
+
+def lathe(m, bone, cx, cz, y0, profile, paint, sides=2, lean=(0.0, 0.0)):
+    """Stack of round slices: profile is a list of (height, radius). lean shifts each slice by (dx, dz) per unit up."""
+    y = y0
+    for h, r in profile:
+        if r > 0.05:
+            up = y - y0
+            prism(m, bone, cx + lean[0] * up, cz + lean[1] * up, y, h, r, paint, sides)
+        y += h
+    return y
+
+
+def ring(m, bone, cx, y, cz, radius, thick, height, paint, n=16, phase=0.0):
+    """A ring of n short bars."""
+    seglen = 2 * math.pi * radius / n * 1.08
+    for k in range(n):
+        a = 2 * math.pi * k / n + phase
+        x, z = cx + radius * math.cos(a), cz + radius * math.sin(a)
+        m.cube(bone, [x - seglen / 2, y, z - thick / 2], [seglen, height, thick], paint,
+               rotation=(0, -math.degrees(a) + 90, 0), pivot=[x, y + height / 2, z])
+
+
+def spin(period, axis=1, turns=1):
+    keys = {"0.0": [0, 0, 0]}
+    v = [0, 0, 0]
+    v[axis] = 360 * turns
+    keys[f"{period}"] = v
+    return keys
+
+
+def bob(period, amount, axis=1):
+    keys = {}
+    for i, f in enumerate((0, 0.25, 0.5, 0.75, 1.0)):
+        v = [0, 0, 0]
+        v[axis] = round(amount * math.sin(2 * math.pi * f), 3)
+        keys["0.0" if i == 0 else f"{period * f:g}"] = {"post": v, "lerp_mode": "catmullrom"}
+    return keys
 
 
 def wave(amp, period, phase=0.0, axis=0, steps=8, offset=0.0):
@@ -307,4 +418,6 @@ def build(out, ids):
 
 
 if __name__ == "__main__":
+    import designs
+    MODELS.update(designs.MODELS)
     build(sys.argv[1], sys.argv[2:] or list(MODELS))
