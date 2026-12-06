@@ -147,7 +147,7 @@ public final class CloudSync {
    }
 
    public static void tick(Minecraft mc) {
-      if (!disabledForTest && mc.player != null && mc.level != null) {
+      if (!disabledForTest) {
          boolean share = Cosmetics.shareMine();
          if (share != shareMine) {
             shareMine = share;
@@ -173,7 +173,7 @@ public final class CloudSync {
             WORKER.submit(CloudSync::sendOutfit);
          }
 
-         if (seeOthers && now - lastRemoteTick > 2000L) {
+         if (seeOthers && mc.level != null && mc.player != null && now - lastRemoteTick > 2000L) {
             lastRemoteTick = now;
             List<UUID> want = new ArrayList<>();
 
