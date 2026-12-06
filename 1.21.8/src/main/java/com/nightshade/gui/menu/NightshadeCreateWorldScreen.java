@@ -276,7 +276,7 @@ public final class NightshadeCreateWorldScreen extends NsMenuScreen {
       y += compact ? 12 : 15;
       int gap = 6;
       int cw = (x2 - x1 - gap * 2) / 3;
-      int ch = tiny ? 36 : (compact ? 40 : 56);
+      int ch = compact ? 40 : 56;
       Item[] icons = new Item[]{Items.IRON_SWORD, Items.GRASS_BLOCK, Items.WITHER_SKELETON_SKULL};
       for (int i = 0; i < 3; i++) {
          int cx = x1 + i * (cw + gap);

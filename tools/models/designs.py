@@ -474,7 +474,7 @@ def butterfly(ident, base, dark, spots=None, tails=False, glow=False, galaxy=Fal
             col = mix(col, "#ffffff", stars)
         else:
             col = mix(base, dark, 0.15 * v)
-            col = mix(col, dark, 0.9 * veins(u, v if fore else 1 - v, 5, 0.02))
+            col = mix(col, dark, 0.9 * veins(u, v if fore else 1 - v, 5, 0.05))   # at least a pixel wide
         return col
 
     def fore(u, v):
@@ -1322,73 +1322,74 @@ def pet_dragon():
 
 @model
 def w_mech():
-    """Mecha wings: an armoured thruster pack and jointed hydraulic arm carrying angular armour blades with glowing
-    icy edges that fan open in flight."""
+    """Mecha wings: a dark armoured hub with two white eye lights on the upper back and, on each side, a short jointed
+    arm carrying seven long flat blades that fan out like fingers, banded from charcoal at the root through steel blue
+    to white tips cut on a slant."""
     m = Model("mech", tex=1024, density=4)
     names = []
-    armour = Paint.field(lambda u, v: rgba(mix(mix("#565c66", "#2a2d33", v), "#14161a",
-                                               0.8 * ((np.abs(u - 0.5) > 0.44) | (np.abs(v - 0.5) > 0.44))), 255), noise=2)
-    frame = Paint.grad("#3a3e45", "#1c1e22", edge=0.35, noise=2, shine=0.12)
-    rod = Paint.grad("#d6dbe2", "#8e96a2", edge=0.1, noise=2, shine=0.35)
-    glow = Paint.field(lambda u, v: rgba(mix("#d8fbff", "#33d6ff", v), 255), noise=3)
+    hub_p = Paint.field(lambda u, v: rgba(mix(mix("#4a4c52", "#2a2b30", smooth(v, 0.1, 0.9)), "#17181b",
+                                              0.85 * ((u < 0.07) | (u > 0.93) | (v > 0.92))), 255), noise=2)
+    hub_top = Paint.field(lambda u, v: rgba(mix("#5d6068", "#44464c", v), 255), noise=2)
+    arm_p = Paint.field(lambda u, v: rgba(mix(mix("#55585f", "#303237", np.abs(u - 0.5) * 2), "#17181b",
+                                              0.8 * ((u < 0.1) | (u > 0.9))), 255), noise=2)
+    eye_p = Paint.field(lambda u, v: rgba(mix("#ffffff", "#c9e6ff", smooth(v, 0.5, 1.0)), 255), noise=0)
+    joint_p = Paint.grad("#6b6f78", "#3a3c42", edge=0.4, noise=2)
+    # banded like pixel art: charcoal root, grey, steel, ice blue, white tip
+    bands = [(0.00, "#2b2c30"), (0.26, "#3c3e44"), (0.42, "#565a62"), (0.56, "#76818f"), (0.68, "#9bb1c9"),
+             (0.80, "#c8d9eb"), (0.90, "#eef6ff"), (0.96, "#ffffff")]
 
-    def blade(u, v):
-        x = np.abs(u - 0.5) * 2
-        col = mix("#3a3f47", "#5c636e", smooth(v, 0.0, 0.5))
-        col = mix(col, "#b7c6d6", smooth(v, 0.55, 0.85))
-        col = mix(col, "#14161a", 0.85 * (np.abs(v - 0.3) < 0.01))                     # panel lines
-        col = mix(col, "#14161a", 0.85 * (np.abs(v - 0.55) < 0.01))
-        col = mix(col, "#14161a", 0.85 * ((np.abs(u - 0.5) < 0.02) & (v > 0.3) & (v < 0.55)))
-        col = mix(col, "#e6c34a", 0.9 * ((v > 0.08) & (v < 0.14) & (np.sin(u * 30 + v * 60) > 0)))  # hazard band
-        col = mix(col, "#14161a", 0.7 * (x > 0.88))                                     # hard edge
-        point = v < 1.0 - 0.25 * x                                                      # chiselled point
-        return rgba(col, alpha(point))
-    blade_p = Paint.field(blade, noise=2)
+    def blade_paint(length, seed):
+        steps = max(4, int(round(length)))                      # one band row per pixel of blade
+        def fn(u, v):
+            vq = np.floor(v * steps) / steps
+            col = np.broadcast_to(rgb(bands[0][1]), v.shape + (4,)).copy()
+            for t, c in bands[1:]:
+                col = np.where((vq >= t)[..., None], rgb(c), col)
+            spine = (np.abs(u - 0.5) < 0.12) & (vq < 0.55)
+            col = mix(col, "#4b4e55", 0.7 * spine)              # raised spine on the dark half
+            col = mix(col, "#16171a", 0.8 * ((u < 0.14) & (vq < 0.62)))   # dark leading edge
+            col = mix(col, "#ffffff", 0.6 * ((u > 0.86) & (vq > 0.62)))    # bright trailing edge near the tip
+            cut = v <= 1.0 - 0.2 * np.floor(u * 3) / 2                          # tip cut on a slant
+            return rgba(col, alpha(cut))
+        return Paint.field(fn, seed=seed, noise=1)
+
     idle_extra, fly_extra = {}, {}
+    pack = m.bone("mech_pack", [0, 22.5, 2.0])
+    # hub: a chunky plate on the upper back, bevelled top, two eye lights looking backwards
+    m.cube(pack, [-2.6, 20.0, 2.0], [5.2, 4.6, 2.8], hub_p, paints={"up": hub_top})
+    m.cube(pack, [-2.0, 24.6, 2.4], [4.0, 0.6, 2.0], hub_top)
+    m.cube(pack, [-1.8, 19.2, 2.3], [3.6, 0.8, 2.2], hub_p)
+    eyes = m.bone("glow_mech_eyes", [0, 22.5, 4.8], parent="mech_pack")
+    for ex in (-1.55, 0.55):
+        m.cube(eyes, [ex, 22.0, 4.8], [1.0, 1.0, 0.12], eye_p, faces=("south",))
     for side, s in SIDES:
+        # little ear fins on the hub's top corners
+        m.cube(pack, [s * 2.2 - 0.5, 24.4, 2.9], [1.0, 1.8, 1.0], hub_p, rotation=(0, 0, -s * 28), pivot=[s * 2.2, 24.4, 3.4])
         bone = f"{side}_wing"
-        m.bone(bone, [s * 2, 22.5, 2.6])
+        root = [s * 2.6, 23.0, 3.6]
+        m.bone(bone, root, parent="mech_pack")
         names.append((bone, s, 0.0))
         w = m.bones[-1]
-        g = m.bone(f"glow_{side}_lights", [s * 2, 22.5, 2.6], parent=bone)
-        # thruster pack on the back with two nozzles pointing down
-        m.cube(w, [s * 2 - (3.2 if s < 0 else 0), 19.5, 2.2], [3.2, 5.0, 2.6], armour)
-        for nz in (0.8, 2.4):
-            nx = s * (2 + nz)
-            prism(m, w, nx, 3.5, 18.2, 1.4, 0.75, rod, sides=2, top=False)
-            m.cube(g, [nx - 0.45, 18.15, 3.05], [0.9, 0.1, 0.9], glow)
-        m.cube(g, [s * 3.6 - 0.9, 23.2, 4.81], [1.8, 0.35, 0.1], glow)                 # status light
-        # jointed arm: shoulder, elbow, wrist, with hydraulic rods alongside
-        sh, el, wr = [s * 4.0, 24.0, 3.4], [s * 7.5, 28.5, 3.4], [s * 12.0, 31.5, 3.4]
-        seg(m, w, sh, el, 2.0, frame, depth=1.6)
-        seg(m, w, el, wr, 1.7, frame, depth=1.4)
-        seg(m, w, [s * 4.2, 22.8, 2.4], [s * 7.8, 27.2, 2.4], 0.5, rod)
-        seg(m, w, [s * 7.8, 27.2, 2.4], [s * 11.5, 30.2, 2.4], 0.45, rod)
-        for j, r in ((sh, 1.4), (el, 1.3), (wr, 1.1)):
-            m.cube(w, [j[0] - r, j[1] - r, j[2] - r], [2 * r, 2 * r, 2 * r], armour)
-            m.cube(g, [j[0] - 0.4, j[1] - 0.4, j[2] + r], [0.8, 0.8, 0.1], glow)
-        # armour plates over the arm
-        for i in range(4):
-            t = i / 3
-            px, py = s * (4.5 + t * 7.0), 25.5 + t * 5.5
-            m.cube(w, [px - 1.3, py - 2.6, 4.3], [2.6, 3.4, 0.6], armour, rotation=(0, 0, -s * (36 - i * 4)),
-                   pivot=[px, py, 4.6])
-        # seven angular blades, each hinged on its own bone so they fan open in flight
+        sh, wr = [s * 5.4, 25.4, 3.9], [s * 8.6, 26.6, 4.1]
+        seg(m, w, root, sh, 1.7, arm_p, depth=1.5)
+        seg(m, w, sh, wr, 1.4, arm_p, depth=1.3)
+        for j, r in ((root, 1.0), (sh, 1.1), (wr, 0.9)):
+            m.cube(w, [j[0] - r, j[1] - r, j[2] - r * 0.9], [2 * r, 2 * r, 1.8 * r], joint_p)
+        # seven blades hinged along the arm, inner ones hanging, outer ones reaching out and up
         for i in range(7):
             t = i / 6
-            hx, hy = s * (4.2 + t * 7.6), 24.5 + t * 6.8
-            length = 10.0 + t * 7.0
-            b = m.bone(f"{side}_blade{i}", [hx, hy, 3.6], parent=bone)
-            gb = m.bone(f"glow_{side}_edge{i}", [hx, hy, 3.6], parent=f"{side}_blade{i}")
-            rot = (0, 0, -s * (4 + i * 7))
-            m.cube(b, [hx - 1.25, hy - length, 3.3 + 0.1 * i], [2.5, length, 0.6], blade_p, rotation=rot,
-                   pivot=[hx, hy, 3.6], faces=("north", "south", "east", "west", "down"))
-            m.cube(gb, [hx - (1.35 if s > 0 else -1.05), hy - length + 1.0, 3.25 + 0.1 * i], [0.3, length * 0.45, 0.7],
-                   glow, rotation=rot, pivot=[hx, hy, 3.6])                                 # glowing outer edge
-            m.cube(b, [hx - 0.8, hy - 0.8, 3.0 + 0.1 * i], [1.6, 1.6, 1.2], rod)            # hinge
-            idle_extra[f"{side}_blade{i}"] = {"rotation": wave(-s * 1.2, 3.0, phase=i * 0.4, axis=2)}
-            fly_extra[f"{side}_blade{i}"] = {"rotation": wave(-s * 5, 0.9, axis=2, offset=s * i * 3.0)}
-    wing_anims(m, names, idle=(3, 3.0, 18), fly=(20, 0.9, 6))
+            hx = root[0] + (wr[0] - root[0]) * (0.45 + 0.55 * t)
+            hy = root[1] + (wr[1] - root[1]) * (0.45 + 0.55 * t)
+            length = 14.0 + 4.5 * math.sin(math.pi * (0.2 + 0.7 * t))
+            angle = 36 + i * 12
+            z = 3.55 + 0.16 * i
+            b = m.bone(f"{side}_blade{i}", [hx, hy, z], parent=bone)
+            m.cube(b, [hx - 1.4, hy - length, z - 0.2], [2.8, length, 0.4], blade_paint(length, i),
+                   rotation=(0, 0, -s * angle), pivot=[hx, hy, z])
+            m.cube(b, [hx - 0.7, hy - 0.7, z - 0.45], [1.4, 1.4, 0.9], joint_p)        # hinge cap
+            idle_extra[f"{side}_blade{i}"] = {"rotation": wave(-s * 2.5, 3.0, phase=-i * 0.45, axis=2)}
+            fly_extra[f"{side}_blade{i}"] = {"rotation": wave(-s * 4.0, 0.9, phase=-i * 0.3, axis=2, offset=-s * i * 2.2)}
+    wing_anims(m, names, idle=(3, 3.0, 34), fly=(22, 0.9, 10))
     m.anims["animation.mech.idle"]["bones"].update(idle_extra)
     m.anims["animation.mech.fly"]["bones"].update(fly_extra)
     return m

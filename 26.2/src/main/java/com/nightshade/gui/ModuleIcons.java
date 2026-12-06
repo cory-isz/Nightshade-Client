@@ -48,7 +48,7 @@ public final class ModuleIcons {
          case "Combo Counter", "Combo Trainer" -> Items.BLAZE_POWDER;
          case "Compass" -> Items.COMPASS;
          case "Coordinates" -> Items.MAP;
-         case "CPS Counter" -> Items.STONE_BUTTON;
+         case "CPS Counter" -> Items.STONE_PRESSURE_PLATE;
          case "Custom Text" -> Items.OAK_SIGN;
          case "Day Counter" -> Items.DAYLIGHT_DETECTOR;
          case "FPS & Ping" -> Items.REDSTONE_TORCH;

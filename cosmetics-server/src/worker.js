@@ -15,8 +15,27 @@ const WEEKLY_GOAL = 300;   // active minutes in a week (Monday to Sunday, UTC)..
 const WEEKLY_BONUS = 250;  // ...for this bonus
 const dailyBonus = (streak) => Math.min(DAILY_MAX, DAILY + DAILY_STEP * Math.max(0, streak - 1));
 const weekOf = (day) => Math.floor((day - 4) / 7);
+// Play together: playing on the same server as another signed-in Nightshade player
+const TOGETHER_EVERY = 30;   // minutes together...
+const TOGETHER_POINTS = 10;  // ...for this many points...
+const TOGETHER_DAY_MAX = 60; // ...up to this a day
+const PRESENCE_MS = 150000;  // someone counts as "on that server" if they sent a heartbeat this recently
+// Invite a friend: paid once the friend has played this long
+const INVITE_MINUTES = 120;
+const INVITER_POINTS = 300;
+const INVITEE_POINTS = 150;
+const INVITES_MAX = 10;      // most invites one player is paid for
+const INVITE_WINDOW_DAYS = 7; // a new player can name who invited them during their first week
+const isCode = (c) => typeof c === "string" && /^[A-Z0-9_-]{3,24}$/.test(c);
 const IMPORT_CAP = 15000;  // most a one-time import of old local progress can be worth
 const SESSION_DAYS = 30;
+// Website sign-in: the game (already signed in) asks for a one-time code, you type it on the website
+const WEB_ORIGIN = "https://nightshade.vercel.app";
+const WEBLINK_MS = 10 * 60000;   // a code works for 10 minutes, once
+const WEB_SESSION_DAYS = 7;
+const WEB_TRIES = 10;            // wrong codes allowed per address...
+const WEB_TRIES_MS = 10 * 60000; // ...in this window
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O or 1/I
 const MAX_LOOKUP = 100;
 
 // ------------------------------------------------------------------ helpers
@@ -90,6 +109,27 @@ async function profile(env, uuid) {
     outfit: out ? JSON.parse(out.outfit) : {},
     show: out ? !!out.show : true,
     history: h.results,
+    ...(await socialInfo(env, uuid, p)),
+  };
+}
+
+/** Invite and play-together status for the profile. */
+async function socialInfo(env, uuid, p) {
+  const inv = await env.DB.prepare("SELECT inviter, paid FROM invites WHERE uuid = ?").bind(uuid).first();
+  let invitedBy = null;
+  if (inv) {
+    const who = await player(env, inv.inviter);
+    invitedBy = who ? who.name : null;
+  }
+  const mine = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(paid) AS paid FROM invites WHERE inviter = ?").bind(uuid).first();
+  const tg = await env.DB.prepare("SELECT minutes, paid FROM together WHERE uuid = ? AND day = ?").bind(uuid, utcDay(Date.now())).first();
+  const canBeInvited = !inv && Date.now() - p.created < INVITE_WINDOW_DAYS * 86400000;
+  return {
+    invitedBy,
+    canBeInvited,
+    invites: { joined: (mine && mine.n) || 0, paid: (mine && mine.paid) || 0, max: INVITES_MAX },
+    togetherToday: tg ? tg.paid : 0,
+    togetherMax: TOGETHER_DAY_MAX,
   };
 }
 
@@ -103,7 +143,97 @@ async function authed(request, env) {
   return row.uuid;
 }
 
+// ------------------------------------------------------------------ website sign-in
+
+const cors = (origin) => (origin === WEB_ORIGIN
+  ? { "access-control-allow-origin": WEB_ORIGIN, "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "authorization, content-type",
+      "access-control-max-age": "600", vary: "Origin" }
+  : { vary: "Origin" });
+
+function linkCode() {
+  const b = new Uint8Array(8);
+  crypto.getRandomValues(b);
+  return [...b].map((x) => CODE_ALPHABET[x % CODE_ALPHABET.length]).join("");
+}
+
+/** From the game: a one-time code to sign in on the website. Replaces any earlier code. */
+async function webLink(env, uuid) {
+  const code = linkCode();
+  await env.DB.prepare("DELETE FROM weblinks WHERE uuid = ? OR expires < ?").bind(uuid, Date.now()).run();
+  await env.DB.prepare("INSERT INTO weblinks (code_hash, uuid, expires) VALUES (?, ?, ?)").bind(await sha256("web:" + code), uuid, Date.now() + WEBLINK_MS).run();
+  return json({ code, expiresIn: WEBLINK_MS / 1000 });
+}
+
+/** What the website shows: read-only. */
+async function webProfile(env, uuid) {
+  const p = await profile(env, uuid);
+  return { name: p.name, uuid: p.uuid, points: p.points, streak: p.streak, activeMinutes: p.activeMinutes, weekMinutes: p.weekMinutes,
+    weekGoalDone: p.weekGoalDone, owned: p.owned.length, history: p.history.slice(0, 10), invites: p.invites, invitedBy: p.invitedBy,
+    togetherToday: p.togetherToday, togetherMax: p.togetherMax };
+}
+
+async function webLogin(request, env, headers) {
+  const now = Date.now();
+  const who = await sha256("ip:" + (request.headers.get("cf-connecting-ip") || "unknown"));
+  await env.DB.prepare("DELETE FROM web_attempts WHERE ts < ?").bind(now - WEB_TRIES_MS).run();
+  const tries = await env.DB.prepare("SELECT COUNT(*) AS n FROM web_attempts WHERE who = ?").bind(who).first();
+  if (tries && tries.n >= WEB_TRIES) return json({ error: "Too many tries - wait 10 minutes" }, 429, headers);
+  const b = await body(request);
+  const code = typeof b.code === "string" ? b.code.toUpperCase().replace(/[\s-]/g, "") : "";
+  if (!/^[A-Z2-9]{8}$/.test(code)) {
+    await env.DB.prepare("INSERT INTO web_attempts (who, ts) VALUES (?, ?)").bind(who, now).run();
+    return json({ error: "Codes are 8 letters and numbers" }, 400, headers);
+  }
+  const hash = await sha256("web:" + code);
+  const row = await env.DB.prepare("SELECT uuid, expires FROM weblinks WHERE code_hash = ?").bind(hash).first();
+  if (!row || row.expires < now) {
+    await env.DB.prepare("INSERT INTO web_attempts (who, ts) VALUES (?, ?)").bind(who, now).run();
+    return json({ error: "That code doesn't work - get a new one in the game" }, 400, headers);
+  }
+  await env.DB.prepare("DELETE FROM weblinks WHERE code_hash = ?").bind(hash).run(); // one use only
+  const token = randomHex(32);
+  await env.DB.prepare("DELETE FROM websessions WHERE expires < ?").bind(now).run();
+  await env.DB.prepare("INSERT INTO websessions (token_hash, uuid, expires) VALUES (?, ?, ?)")
+    .bind(await sha256("websess:" + token), row.uuid, now + WEB_SESSION_DAYS * 86400000).run();
+  return json({ token, profile: await webProfile(env, row.uuid) }, 200, headers);
+}
+
+async function webAuthed(request, env) {
+  const auth = request.headers.get("authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!/^[0-9a-f]{64}$/.test(token)) return null;
+  const hash = await sha256("websess:" + token);
+  const row = await env.DB.prepare("SELECT uuid, expires FROM websessions WHERE token_hash = ?").bind(hash).first();
+  if (!row || row.expires < Date.now()) return null;
+  return { uuid: row.uuid, hash };
+}
+
+async function webRoute(request, env, route) {
+  const headers = cors(request.headers.get("origin"));
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  if (route === "POST /v1/web/login") return webLogin(request, env, headers);
+  const s = await webAuthed(request, env);
+  if (!s) return json({ error: "Sign in first" }, 401, headers);
+  if (route === "GET /v1/web/me") return json(await webProfile(env, s.uuid), 200, headers);
+  if (route === "POST /v1/web/logout") {
+    await env.DB.prepare("DELETE FROM websessions WHERE token_hash = ?").bind(s.hash).run();
+    return json({ ok: true }, 200, headers);
+  }
+  return json({ error: "Not found" }, 404, headers);
+}
+
 // ------------------------------------------------------------------ routes
+
+/** Sign-in attempts of the last 7 days (name, step, why it failed), so sign-in problems can be diagnosed. */
+async function logSignin(env, name, stage, detail = "") {
+  try {
+    const now = Date.now();
+    await env.DB.prepare("DELETE FROM signin_log WHERE time < ?").bind(now - 7 * 86400000).run();
+    await env.DB.prepare("INSERT INTO signin_log (time, name, stage, detail) VALUES (?, ?, ?, ?)").bind(now, String(name).slice(0, 16), stage, String(detail).slice(0, 80)).run();
+  } catch (e) {
+    // logging must never break sign-in
+  }
+}
 
 async function authStart(request, env) {
   const b = await body(request);
@@ -113,7 +243,28 @@ async function authStart(request, env) {
   await env.DB.prepare("DELETE FROM nonces WHERE expires < ?").bind(Date.now()).run();
   await env.DB.prepare("INSERT INTO nonces (server_id, uuid, name, expires) VALUES (?, ?, ?, ?)")
     .bind(serverId, uuid, b.name, Date.now() + 120000).run();
+  await logSignin(env, b.name, "start");
   return json({ serverId });
+}
+
+/**
+ * Asks Mojang whether this player just joined with serverId. Mojang blocks requests from Cloudflare, so the check goes
+ * through the small sign-in helper on Vercel (VERIFY_URL, protected by VERIFY_KEY); without one it asks Mojang directly.
+ * Returns Mojang's profile ({id, name}) or null.
+ */
+let lastVerify = "";
+async function hasJoined(env, name, serverId) {
+  const q = "username=" + encodeURIComponent(name) + "&serverId=" + encodeURIComponent(serverId);
+  if (env.VERIFY_URL && env.VERIFY_KEY) {
+    const r = await fetch(env.VERIFY_URL + "?" + q, { headers: { "x-ns-key": env.VERIFY_KEY } });
+    lastVerify = "helper " + r.status;
+    if (r.status !== 200) return null;
+    const j = await r.json();
+    lastVerify = "mojang " + (j && j.status);
+    return j && j.status === 200 && j.profile ? j.profile : null;
+  }
+  const r = await fetch("https://sessionserver.mojang.com/session/minecraft/hasJoined?" + q, { headers: { "user-agent": "nightshade-cosmetics/1.0" } });
+  return r.status === 200 ? await r.json() : null;
 }
 
 async function authFinish(request, env) {
@@ -123,11 +274,16 @@ async function authFinish(request, env) {
   if (!n || n.expires < Date.now()) return err(400, "Sign-in expired, try again");
   await env.DB.prepare("DELETE FROM nonces WHERE server_id = ?").bind(serverId).run();
   // Mojang confirms this account just asked to join "serverId" - only the real owner can do that
-  const url = "https://sessionserver.mojang.com/session/minecraft/hasJoined?username=" + encodeURIComponent(n.name) + "&serverId=" + serverId;
-  const r = await fetch(url, { headers: { "user-agent": "nightshade-cosmetics/1.0" } });
-  if (r.status !== 200) return err(401, "Could not verify your Minecraft account (only Microsoft accounts can sign in)");
-  const prof = await r.json();
-  if (cleanUuid(prof.id) !== n.uuid) return err(401, "Account mismatch");
+  const prof = await hasJoined(env, n.name, serverId);
+  if (!prof) {
+    await logSignin(env, n.name, "refused", lastVerify);
+    return err(401, "Could not verify your Minecraft account (only Microsoft accounts can sign in) [" + lastVerify + "]");
+  }
+  if (cleanUuid(prof.id) !== n.uuid) {
+    await logSignin(env, n.name, "refused", "account mismatch");
+    return err(401, "Account mismatch");
+  }
+  await logSignin(env, prof.name, "signed in");
   const now = Date.now();
   await env.DB.prepare(
     "INSERT INTO players (uuid, name, points, streak, last_day, last_beat, active_minutes, imported, created) VALUES (?, ?, 0, 0, 0, 0, 0, 0, ?) " +
@@ -140,11 +296,20 @@ async function authFinish(request, env) {
   return json({ token, profile: await profile(env, n.uuid) });
 }
 
-/** Called once a minute while you actually play: 1 point a minute, plus the daily and streak bonuses. */
-async function heartbeat(env, uuid) {
+/** Called once a minute while you actually play: 1 point a minute, plus the daily, streak, together and invite bonuses. */
+async function heartbeat(request, env, uuid) {
   const p = await player(env, uuid);
   const now = Date.now();
   const notes = [];
+  const b = await body(request);
+  // The client sends the server it's on (multiplayer only). Only a hash is kept, never the address itself.
+  const server = typeof b.server === "string" && b.server.length > 2 && b.server.length < 260 ? (await sha256("srv:" + b.server.trim().toLowerCase())).slice(0, 32) : "";
+  if (server) {
+    await env.DB.prepare("INSERT INTO presence (uuid, server, ts) VALUES (?, ?, ?) ON CONFLICT(uuid) DO UPDATE SET server = excluded.server, ts = excluded.ts").bind(uuid, server, now).run();
+  } else {
+    await env.DB.prepare("DELETE FROM presence WHERE uuid = ?").bind(uuid).run();
+  }
+  let countedMinute = false;
   let points = p.points, streak = p.streak, lastDay = p.last_day, active = p.active_minutes, lastBeat = p.last_beat;
   const day = utcDay(now), week = weekOf(day);
   let weekId = p.week_id, weekMinutes = p.week_minutes, weekPaid = p.week_paid;
@@ -158,6 +323,7 @@ async function heartbeat(env, uuid) {
     active += 1;
     weekMinutes += 1;
     lastBeat = now;
+    countedMinute = true;
     if (!weekPaid && weekMinutes >= WEEKLY_GOAL) {
       weekPaid = 1;
       points += WEEKLY_BONUS;
@@ -178,9 +344,85 @@ async function heartbeat(env, uuid) {
       await history(env, uuid, STREAK, "7-day streak");
     }
   }
+  if (countedMinute && server) {
+    points += await together(env, uuid, server, day, now, notes);
+  }
   await env.DB.prepare("UPDATE players SET points = ?, streak = ?, last_day = ?, last_beat = ?, active_minutes = ?, week_id = ?, week_minutes = ?, week_paid = ? WHERE uuid = ?")
     .bind(points, streak, lastDay, lastBeat, active, weekId, weekMinutes, weekPaid, uuid).run();
+  if (countedMinute && active >= INVITE_MINUTES) {
+    points += await payInvite(env, uuid, notes);
+  }
   return json({ points, streak, activeMinutes: active, weekMinutes, weekGoalDone: !!weekPaid, notes });
+}
+
+/** One minute played: if another signed-in Nightshade player is on the same server, it counts toward the together bonus. */
+async function together(env, uuid, server, day, now, notes) {
+  const other = await env.DB.prepare("SELECT uuid FROM presence WHERE server = ? AND uuid <> ? AND ts > ? LIMIT 1").bind(server, uuid, now - PRESENCE_MS).first();
+  if (!other) return 0;
+  const row = await env.DB.prepare("SELECT minutes, paid FROM together WHERE uuid = ? AND day = ?").bind(uuid, day).first();
+  const minutes = (row ? row.minutes : 0) + 1;
+  let paid = row ? row.paid : 0, gained = 0;
+  if (minutes % TOGETHER_EVERY === 0 && paid + TOGETHER_POINTS <= TOGETHER_DAY_MAX) {
+    gained = TOGETHER_POINTS;
+    paid += gained;
+    notes.push({ title: "Playing together +" + gained, text: "On a server with another Nightshade player" });
+    await history(env, uuid, gained, "Played together with another Nightshade player");
+  }
+  await env.DB.prepare("INSERT INTO together (uuid, day, minutes, paid) VALUES (?, ?, ?, ?) ON CONFLICT(uuid, day) DO UPDATE SET minutes = excluded.minutes, paid = excluded.paid")
+    .bind(uuid, day, minutes, paid).run();
+  return gained;
+}
+
+/** The invited player has now played long enough: pay both of them (once). Returns this player's share. */
+async function payInvite(env, uuid, notes) {
+  const inv = await env.DB.prepare("SELECT inviter, paid FROM invites WHERE uuid = ?").bind(uuid).first();
+  if (!inv || inv.paid) return 0;
+  const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM invites WHERE inviter = ? AND paid = 1").bind(inv.inviter).first();
+  const me = await player(env, uuid);
+  await env.DB.prepare("UPDATE invites SET paid = 1 WHERE uuid = ?").bind(uuid).run();
+  await env.DB.prepare("UPDATE players SET points = points + ? WHERE uuid = ?").bind(INVITEE_POINTS, uuid).run();
+  await history(env, uuid, INVITEE_POINTS, "Invited by a friend: 2 hours played");
+  notes.push({ title: "Friend invite +" + INVITEE_POINTS, text: "Thanks for playing 2 hours!" });
+  if (((count && count.n) || 0) < INVITES_MAX) {
+    await env.DB.prepare("UPDATE players SET points = points + ? WHERE uuid = ?").bind(INVITER_POINTS, inv.inviter).run();
+    await history(env, inv.inviter, INVITER_POINTS, "Your friend " + me.name + " played 2 hours");
+  }
+  return INVITEE_POINTS;
+}
+
+/** A new player names who invited them (once, during their first week). */
+async function setInviter(request, env, uuid) {
+  const b = await body(request);
+  if (!isName(b.name)) return err(400, "Type the Minecraft name of the player who invited you");
+  const p = await player(env, uuid);
+  if (await env.DB.prepare("SELECT 1 FROM invites WHERE uuid = ?").bind(uuid).first()) return err(409, "You already said who invited you");
+  if (Date.now() - p.created >= INVITE_WINDOW_DAYS * 86400000) return err(409, "Only new players can say who invited them (first 7 days)");
+  const who = await env.DB.prepare("SELECT uuid, name, created FROM players WHERE name = ? COLLATE NOCASE").bind(b.name).first();
+  if (!who) return err(404, b.name + " hasn't signed in to Nightshade yet");
+  if (who.uuid === uuid) return err(400, "You can't invite yourself");
+  if (who.created >= p.created) return err(409, b.name + " joined after you, so they can't have invited you");
+  if (await env.DB.prepare("SELECT 1 FROM invites WHERE uuid = ? AND inviter = ?").bind(who.uuid, uuid).first()) return err(409, "You invited " + who.name + ", so they can't have invited you");
+  await env.DB.prepare("INSERT INTO invites (uuid, inviter, created, paid) VALUES (?, ?, ?, 0)").bind(uuid, who.uuid, Date.now()).run();
+  const notes = [];
+  if (p.active_minutes >= INVITE_MINUTES) await payInvite(env, uuid, notes);
+  return json({ ...(await profile(env, uuid)), notes });
+}
+
+/** Redeem a code posted by the owner (once per player, before it expires). */
+async function redeem(request, env, uuid) {
+  const b = await body(request);
+  const code = typeof b.code === "string" ? b.code.trim().toUpperCase() : "";
+  if (!isCode(code)) return err(400, "That isn't a valid code");
+  const c = await env.DB.prepare("SELECT * FROM codes WHERE code = ?").bind(code).first();
+  if (!c) return err(404, "That code doesn't exist");
+  if (c.expires < Date.now()) return err(410, "That code has expired");
+  if (await env.DB.prepare("SELECT 1 FROM redeemed WHERE code = ? AND uuid = ?").bind(code, uuid).first()) return err(409, "You already used this code");
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO redeemed (code, uuid, ts) VALUES (?, ?, ?)").bind(code, uuid, Date.now()),
+    env.DB.prepare("UPDATE players SET points = points + ? WHERE uuid = ?").bind(c.points, uuid),
+  ]);
+  await history(env, uuid, c.points, "Code " + code);
+  return json({ ...(await profile(env, uuid)), notes: [{ title: "Code " + code + " +" + c.points, text: "Points added" }] });
 }
 
 async function unlock(request, env, uuid) {
@@ -274,7 +516,30 @@ async function lookup(url, env) {
 async function admin(request, env) {
   const b = await body(request);
   if (typeof b.key !== "string" || !env.OWNER_HASH || !sameText(await sha256(b.key.trim()), env.OWNER_HASH)) return err(403, "Not allowed");
-  const uuid = cleanUuid(b.uuid);
+  if (b.action === "code_create") {
+    const code = typeof b.code === "string" ? b.code.trim().toUpperCase() : "";
+    const pts = Math.floor(Number(b.amount) || 0), days = Number(b.days) || 7;
+    if (!isCode(code) || pts < 1 || pts > 5000 || days <= 0 || days > 365) return err(400, "code (3-24 letters/digits), amount (1-5000) and days (up to 365) are needed");
+    const expires = Date.now() + Math.round(days * 86400000);
+    await env.DB.prepare("INSERT INTO codes (code, points, expires, created) VALUES (?, ?, ?, ?) ON CONFLICT(code) DO UPDATE SET points = excluded.points, expires = excluded.expires")
+      .bind(code, pts, expires, Date.now()).run();
+    return json({ code, points: pts, expires });
+  }
+  if (b.action === "code_list") {
+    const r = await env.DB.prepare("SELECT c.code, c.points, c.expires, (SELECT COUNT(*) FROM redeemed r WHERE r.code = c.code) AS used FROM codes c ORDER BY c.created DESC LIMIT 50").all();
+    return json({ codes: r.results });
+  }
+  if (b.action === "code_end") {
+    const code = typeof b.code === "string" ? b.code.trim().toUpperCase() : "";
+    await env.DB.prepare("UPDATE codes SET expires = ? WHERE code = ?").bind(Date.now() - 1, code).run();
+    return json({ code, ended: true });
+  }
+  let uuid = cleanUuid(b.uuid);
+  if (!isUuid(uuid) && isName(b.name)) { // look a player up by their Minecraft name
+    const row = await env.DB.prepare("SELECT uuid FROM players WHERE name = ? COLLATE NOCASE").bind(b.name).first();
+    uuid = row ? row.uuid : "";
+  }
+  if (b.action === "show" && isUuid(uuid) && (await player(env, uuid))) return json(await profile(env, uuid));
   if (!isUuid(uuid) || !(await player(env, uuid))) return err(404, "That player hasn't signed in yet");
   const n = Math.floor(Number(b.amount) || 0);
   if (b.action === "points_add") {
@@ -283,6 +548,16 @@ async function admin(request, env) {
   } else if (b.action === "points_set") {
     await env.DB.prepare("UPDATE players SET points = ? WHERE uuid = ?").bind(Math.max(0, n), uuid).run();
     await history(env, uuid, 0, "Owner set points to " + Math.max(0, n));
+  } else if (b.action === "give_item" || b.action === "take_item") {
+    const item = shop.BY_ID.get(b.item);
+    if (!item) return err(400, "Unknown item");
+    if (b.action === "give_item") {
+      await env.DB.prepare("INSERT OR IGNORE INTO owned (uuid, item) VALUES (?, ?)").bind(uuid, item.id).run();
+      await history(env, uuid, 0, "Owner gift: " + item.name);
+    } else {
+      await env.DB.prepare("DELETE FROM owned WHERE uuid = ? AND item = ?").bind(uuid, item.id).run();
+      await history(env, uuid, 0, "Owner took back " + item.name);
+    }
   } else if (b.action === "unlock_all") {
     await env.DB.batch([...shop.ITEMS, ...shop.REMOTE].filter((i) => i.price > 0).map((i) => env.DB.prepare("INSERT OR IGNORE INTO owned (uuid, item) VALUES (?, ?)").bind(uuid, i.id)));
     await history(env, uuid, 0, "Owner unlocked everything");
@@ -297,6 +572,7 @@ export default {
     const url = new URL(request.url);
     const route = request.method + " " + url.pathname;
     try {
+      if (url.pathname.startsWith("/v1/web/")) return await webRoute(request, env, route);
       switch (route) {
         case "GET /": case "GET /v1/health":
           return json({ ok: true, service: "nightshade-cosmetics", items: shop.ITEMS.length });
@@ -317,11 +593,14 @@ export default {
       if (!uuid) return err(401, "Sign in first");
       switch (route) {
         case "GET /v1/me": return json(await profile(env, uuid));
-        case "POST /v1/me/heartbeat": return heartbeat(env, uuid);
+        case "POST /v1/me/heartbeat": return heartbeat(request, env, uuid);
+        case "POST /v1/me/invite": return setInviter(request, env, uuid);
+        case "POST /v1/me/redeem": return redeem(request, env, uuid);
         case "POST /v1/me/unlock": return unlock(request, env, uuid);
         case "POST /v1/me/bundle": return buyBundle(env, uuid);
         case "PUT /v1/me/outfit": return setOutfit(request, env, uuid);
         case "POST /v1/me/import": return importLocal(request, env, uuid);
+        case "POST /v1/me/weblink": return webLink(env, uuid);
         case "POST /v1/auth/logout":
           await env.DB.prepare("DELETE FROM sessions WHERE uuid = ?").bind(uuid).run();
           return json({ ok: true });

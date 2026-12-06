@@ -544,12 +544,14 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
 
       // fullscreen and quit
       int by = this.height - 24;
-      int half = (x2 - x1 - 20) / 2;
       boolean full = (Boolean)this.minecraft.options.fullscreen().get();
       String[] labels = new String[]{full ? "Windowed" : "Fullscreen", Lang.t("menu.quit")};
+      // the fullscreen label is the long one, so it gets the wider button
+      int wide = Math.round((x2 - x1 - 20) * 0.6F);
       for (int i = 0; i < 2; i++) {
-         int bx1 = x1 + 8 + i * (half + 4);
-         int bx2 = bx1 + half;
+         int bx1 = i == 0 ? x1 + 8 : x1 + 12 + wide;
+         int bx2 = i == 0 ? bx1 + wide : x2 - 8;
+         int half = bx2 - bx1;
          boolean h = this.over(mouseX, mouseY, bx1, by, bx2, by + 16);
          float p = this.hover(i == 0 ? "fullscreen" : "quit", h);
          int base = i == 1 ? -41862 : Theme.accent();
@@ -921,7 +923,7 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
    }
 
    private void renderStyleHint(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float a) {
-      int w = Math.min(206, this.width - this.panelWidth() - 40);
+      int w = Math.min(206, (this.panelX1 > 0 ? this.panelX1 - 10 : this.width - this.panelWidth() - 28) - this.left - 12);
       if (w >= 150) {
          int x1 = this.left + 12;
          int h = 66;
@@ -995,7 +997,7 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
    private void renderNotice(
       GuiGraphicsExtractor ctx, int mouseX, int mouseY, float a, String title, String line1, String line2, Runnable close, String[] labels, Runnable[] actions
    ) {
-      int w = Math.min(214, this.width - this.panelWidth() - 40);
+      int w = Math.min(214, (this.panelX1 > 0 ? this.panelX1 - 10 : this.width - this.panelWidth() - 28) - this.left - 12);
       if (w >= 150) {
          int x1 = this.left + 12;
          int h = 66;

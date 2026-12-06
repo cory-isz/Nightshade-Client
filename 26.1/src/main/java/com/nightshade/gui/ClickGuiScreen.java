@@ -213,8 +213,8 @@ public final class ClickGuiScreen extends NsMenuScreen {
             net.minecraft.world.item.ItemStack st = ModuleIcons.stack(SIDE_ICONS[i]);
             if (st != null) {
                ctx.pose().pushMatrix();
-               ctx.pose().translate((x1 + x2) / 2.0F - 6.0F, y + 2.0F);
-               ctx.pose().scale(0.75F, 0.75F);
+               // full size: some versions ignore a scale on GUI items, which pushed the icon out of its box
+               ctx.pose().translate((x1 + x2) / 2.0F - 8.0F, y);
                ctx.item(st, 0, 0);
                ctx.pose().popMatrix();
                continue;

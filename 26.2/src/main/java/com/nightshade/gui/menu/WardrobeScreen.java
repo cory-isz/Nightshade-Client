@@ -521,8 +521,10 @@ public final class WardrobeScreen extends NsMenuScreen {
          }
       }
 
-      this.wingsMode.label("Wings: " + new String[]{"Moving", "Folded", "Spread"}[Wardrobe.previewWings]);
       int cw = (x2 - x1 - 12 - 8) / 3;
+      String mode = new String[]{"Moving", "Folded", "Spread"}[Wardrobe.previewWings];
+      // narrow panel: drop the "Wings:" prefix rather than cutting the mode off
+      this.wingsMode.label(Fonts.width("Wings: " + mode) + 10 > cw ? mode + " wings" : "Wings: " + mode);
       this.wingsMode.render(ctx, x1 + 6, y2 - 24, cw, 18, mx, my);
       this.resetView.render(ctx, x1 + 10 + cw, y2 - 24, cw, 18, mx, my);
       this.random.render(ctx, x1 + 14 + cw * 2, y2 - 24, cw, 18, mx, my);
@@ -775,9 +777,9 @@ public final class WardrobeScreen extends NsMenuScreen {
                      RenderUtil.roundedRect(ctx, cx, cy, cx + cw, cy + ch, 8, sel ? Theme.SELECTED : (hovx ? Theme.PANEL_HOVER : Theme.PANEL));
                      int outline = sel ? Theme.accentLight() : (it.tier == Catalog.Tier.MYTHIC ? mythic(now, i) : 654311423);
                      RenderUtil.roundedOutline(ctx, cx, cy, cx + cw, cy + ch, 8, outline);
-                     this.thumbnail(ctx, it, cx + 4, cy + 4, cw - 8, ch - 26);
+                     this.thumbnail(ctx, it, cx + 4, cy + 4, cw - 8, ch - 28);
                      ctx.fill(cx + 8, cy + ch - 3, cx + cw - 8, cy + ch - 1, tierColor(it.tier));
-                     Fonts.drawCentered(ctx, Fonts.trim(it.name, cw - 6), cx + cw / 2, cy + ch - 21, -1906960, false);
+                     Fonts.drawCentered(ctx, Fonts.trim(it.name, cw - 6), cx + cw / 2, cy + ch - 24, -1906960, false);
                      String label;
                      int lc;
                      if (it.id.equals(Wardrobe.equipped(it.category))) {
@@ -802,7 +804,7 @@ public final class WardrobeScreen extends NsMenuScreen {
                         Fonts.draw(ctx, badge, cx + 6, cy + 5, off >= 40 ? -15594206 : -1, false);
                      }
 
-                     Fonts.drawCentered(ctx, label, cx + cw / 2, cy + ch - 12, lc, false);
+                     Fonts.drawCentered(ctx, label, cx + cw / 2, cy + ch - 6 - Fonts.height(), lc, false);
                      boolean fav = Wardrobe.favourite(it);
                      if (fav || hovx) {
                         star(ctx, cx + cw - 14, cy + 4, fav ? -14249 : -2130706433);
@@ -1234,8 +1236,12 @@ public final class WardrobeScreen extends NsMenuScreen {
          y += 4;
       } else {
          this.codeBoxY = this.inviteBoxY = -100;
-         Fonts.draw(ctx, "Sign in with a Microsoft account to use codes and friend invites", x1, y, Theme.TEXT_DIM, false);
-         y += 14;
+         for (String line : wrap("Sign in with a Microsoft account to use codes and friend invites", this.gx2() - x1)) {
+            Fonts.draw(ctx, line, x1, y, Theme.TEXT_DIM, false);
+            y += 11;
+         }
+
+         y += 3;
       }
 
       String[] rules = new String[]{

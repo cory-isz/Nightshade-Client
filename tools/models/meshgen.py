@@ -105,6 +105,7 @@ class Model:
         self.anims = {}
         self.atlas = np.zeros((tex, tex, 4))
         self.shelf = [0, 0, 0]  # x, y, row height
+        self.pixel = int(os.environ.get("NS_PIXEL", "0"))  # texels per Bedrock pixel after the pixel-art pass (0 = off)
 
     def bone(self, name, pivot, parent=None, rotation=(0, 0, 0)):
         b = {"name": name, "pivot": list(pivot), "rotation": list(rotation), "cubes": []}
@@ -135,7 +136,10 @@ class Model:
             w, h = max(1, round(fw * self.density)), max(1, round(fh * self.density))
             x, y = self._alloc(w, h)
             painter = (paints or {}).get(face, paint)
-            self.atlas[y:y + h, x:x + w] = np.clip(painter(w, h, face), 0, 255)
+            img = np.clip(painter(w, h, face), 0, 255)
+            if self.pixel:
+                img = pixelate(img, self.density // self.pixel)
+            self.atlas[y:y + h, x:x + w] = img
             uv[face] = {"uv": [x, y], "uv_size": [w, h]}
         c = {"origin": list(origin), "size": list(size), "uv": uv}
         if rotation:
@@ -157,6 +161,34 @@ class Model:
             "animations": self.anims,
             "nightshade": {"origin": self.origin, "scale": self.scale, **({"ground": self.ground} if getattr(self, "ground", 0) else {})},
         }
+
+
+def pixelate(img, k):
+    """Pixel-art pass: average k x k texel blocks into one flat colour with a hard alpha edge, so faces read as crisp
+    Minecraft pixels instead of smooth gradients."""
+    if k <= 1:
+        return img
+    h, w = img.shape[:2]
+    out = img.copy()
+    for y in range(0, h, k):
+        for x in range(0, w, k):
+            blk = img[y:y + k, x:x + k]
+            a = blk[..., 3]
+            solid = a > 127
+            if solid.sum() * 4 < a.size:          # keep thin tips: a quarter-covered block stays
+                out[y:y + k, x:x + k, 3] = 0
+                continue
+            px = blk[solid][:, :3]
+            col = px.mean(axis=0)
+            lum = px @ np.array([0.3, 0.59, 0.11])
+            dark, bright = lum < lum.mean() - 35, lum > lum.mean() + 50
+            if dark.sum() * 4 >= len(px):          # keep dark lines (veins, outlines) instead of averaging them away
+                col = px[dark].mean(axis=0)
+            elif bright.sum() * 4 >= len(px):      # and bright specks (glints, glowing spots)
+                col = px[bright].mean(axis=0)
+            out[y:y + k, x:x + k, :3] = np.round(col / 6) * 6      # light posterise: flat, even bands
+            out[y:y + k, x:x + k, 3] = 255
+    return out
 
 
 def mix(a, b, t):
