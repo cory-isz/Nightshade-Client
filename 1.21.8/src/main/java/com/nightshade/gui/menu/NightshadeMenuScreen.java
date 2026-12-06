@@ -71,7 +71,6 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
    private int worldTotal;
    private int serverTotal;
    private final ServerStatusPinger pinger = new ServerStatusPinger();
-   private boolean serversPinged;
    /** True when the list holds popular servers because you haven't saved any yet. */
    private boolean suggestedServers;
    private boolean worldsLoading = true;
@@ -228,10 +227,8 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
          }
 
          this.servers.addAll(all.subList(0, Math.min(3, all.size())));
-         if (!this.serversPinged) {
-            this.serversPinged = true;
+            // init() reloads fresh ServerData every time, so they need a fresh ping too
             all.forEach(s -> ServersScreen.ping(this.pinger, s));
-         }
       } catch (Exception var4) {
          this.serverTotal = 0;
       }
@@ -883,7 +880,7 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
       }
 
       String players = String.format(java.util.Locale.ROOT, "%,d / %,d", online, srv.players.max());
-      String right = srv.ping + " ms";
+      String right = srv.ping >= 0L ? srv.ping + " ms" : "online";
       if (srv.version != null && !srv.version.getString().isBlank()) {
          right = Fonts.trim(srv.version.getString(), Math.max(20, tw - Fonts.width(players) - Fonts.width(right) - 24)) + "  ·  " + right;
       }

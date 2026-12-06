@@ -21,6 +21,7 @@ public final class CategoryPanel {
    public static final int COMPACT_WIDTH = 34;
    private int width = 112;
    private static final int TAB_H = 22;
+   private int rowH = 22;
    private static final int TOP = 38;
    private final ModuleManager modules;
    private final Map<ModuleCategory, Animation> hover = new EnumMap<>(ModuleCategory.class);
@@ -70,6 +71,8 @@ public final class CategoryPanel {
       this.bar = false;
       this.x = x;
       this.y = y;
+      // shrink rows so the categories never run into the Edit HUD / Keybinds / Mods buttons
+      this.rowH = Math.max(14, Math.min(22, (height - 129) / ModuleCategory.values().length));
       int WIDTH = this.width;
       RenderUtil.roundedRect(ctx, x, y, x + WIDTH, y + height, 6, Theme.SIDEBAR);
       RenderUtil.rect(ctx, x + WIDTH - 1, y + 6, x + WIDTH, y + height - 6, 654311423);
@@ -83,17 +86,17 @@ public final class CategoryPanel {
 
       RenderUtil.horizontalGradient(ctx, x + 10, y + 29, x + WIDTH - 10, y + 30, ColorUtil.withAlpha(Theme.accent(), 160), 0);
       this.selector.setTarget(selected.ordinal());
-      float selectorY = y + 38 + this.selector.update() * 22.0F;
+      float selectorY = y + 38 + this.selector.update() * this.rowH;
       int sy = Math.round(selectorY);
-      RenderUtil.roundedRect(ctx, x + 6, sy, x + WIDTH - 7, sy + 22 - 2, 4, Theme.SELECTED);
-      RenderUtil.roundedRect(ctx, x + 6, sy + 4, x + 8, sy + 22 - 6, 1, Theme.accent());
+      RenderUtil.roundedRect(ctx, x + 6, sy, x + WIDTH - 7, sy + this.rowH - 2, 4, Theme.SELECTED);
+      RenderUtil.roundedRect(ctx, x + 6, sy + 4, x + 8, sy + this.rowH - 6, 1, Theme.accent());
 
       for (ModuleCategory category : ModuleCategory.values()) {
-         int ty = y + 38 + category.ordinal() * 22;
-         boolean hovered = RenderUtil.isHovered(mouseX, mouseY, x + 6, ty, x + WIDTH - 7, ty + 22 - 2);
+         int ty = y + 38 + category.ordinal() * this.rowH;
+         boolean hovered = RenderUtil.isHovered(mouseX, mouseY, x + 6, ty, x + WIDTH - 7, ty + this.rowH - 2);
          float h = this.hover.get(category).setTarget(hovered && category != selected ? 1.0F : 0.0F).update();
          if (h > 0.01F) {
-            RenderUtil.roundedRect(ctx, x + 6, ty, x + WIDTH - 7, ty + 22 - 2, 4, ColorUtil.fade(Theme.PANEL_HOVER, h));
+            RenderUtil.roundedRect(ctx, x + 6, ty, x + WIDTH - 7, ty + this.rowH - 2, 4, ColorUtil.fade(Theme.PANEL_HOVER, h));
          }
 
          int color = category == selected ? -1906960 : ColorUtil.lerp(Theme.TEXT_MUTED, -1906960, h);
@@ -102,19 +105,19 @@ public final class CategoryPanel {
          }
 
          if (this.compact()) {
-            PixelIcons.category(ctx, category, x + 13, ty + 6, color);
+            PixelIcons.category(ctx, category, x + 13, ty + this.rowH / 2 - 5, color);
          } else {
-            PixelIcons.category(ctx, category, x + 15, ty + 6, color);
-            Fonts.draw(ctx, category.displayName(), x + 27, ty + 6, color, false);
+            PixelIcons.category(ctx, category, x + 15, ty + this.rowH / 2 - 5, color);
+            Fonts.draw(ctx, category.displayName(), x + 27, ty + this.rowH / 2 - 5, color, false);
             int enabled = this.modules.countEnabled(category);
             if (!this.modules.isCategoryEnabled(category)) {
-               Fonts.draw(ctx, "off", x + WIDTH - 12 - Fonts.width("off"), ty + 6, Theme.TEXT_DIM, false);
+               Fonts.draw(ctx, "off", x + WIDTH - 12 - Fonts.width("off"), ty + this.rowH / 2 - 5, Theme.TEXT_DIM, false);
             } else if (enabled > 0) {
                String count = Integer.toString(enabled);
                int cw = Fonts.width(count) + 6;
                int cx = x + WIDTH - 12 - cw;
-               RenderUtil.roundedRect(ctx, cx, ty + 4, cx + cw, ty + 15, 3, ColorUtil.withAlpha(Theme.accent(), 102));
-               Fonts.draw(ctx, count, cx + 3, ty + 6, -1906960, false);
+               RenderUtil.roundedRect(ctx, cx, ty + this.rowH / 2 - 7, cx + cw, ty + this.rowH / 2 + 4, 3, ColorUtil.withAlpha(Theme.accent(), 102));
+               Fonts.draw(ctx, count, cx + 3, ty + this.rowH / 2 - 5, -1906960, false);
             }
          }
       }
@@ -243,8 +246,8 @@ public final class CategoryPanel {
          return null;
       } else {
          for (ModuleCategory categoryx : ModuleCategory.values()) {
-            int ty = this.y + 38 + categoryx.ordinal() * 22;
-            if (RenderUtil.isHovered(mouseX, mouseY, this.x + 6, ty, this.x + this.width - 7, ty + 22 - 2)) {
+            int ty = this.y + 38 + categoryx.ordinal() * this.rowH;
+            if (RenderUtil.isHovered(mouseX, mouseY, this.x + 6, ty, this.x + this.width - 7, ty + this.rowH - 2)) {
                return categoryx;
             }
          }

@@ -229,6 +229,7 @@ public final class ServersScreen extends NsMenuScreen {
          data.setState(State.PINGING);
          data.motd = Component.literal("Pinging...");
          data.ping = -1L;
+         data.players = null;
          data.playerList = List.of();
       }
 
@@ -293,7 +294,7 @@ public final class ServersScreen extends NsMenuScreen {
 
    @Nullable
    static String shortStatus(ServerData s) {
-      return !online(s) ? null : String.format(Locale.ROOT, "%,d online  ·  %d ms", s.players.online(), s.ping);
+      return !online(s) ? null : String.format(Locale.ROOT, "%,d online", s.players.online()) + (s.ping >= 0L ? String.format(Locale.ROOT, "  ·  %d ms", s.ping) : "");
    }
 
    static int statusColor(ServerData s) {
@@ -330,7 +331,8 @@ public final class ServersScreen extends NsMenuScreen {
    }
 
    static boolean online(ServerData s) {
-      return s.ping >= 0L && s.players != null;
+      // a status reply is enough: some proxies never answer the follow-up ping
+      return s.players != null && !pinging(s);
    }
 
    public void tick() {
@@ -901,7 +903,7 @@ public final class ServersScreen extends NsMenuScreen {
       RenderUtil.roundedOutline(ctx, ix - 1, iy - 1, ix + 37, iy + 37, 6, 822083583);
       int tx = ix + 46;
       int rx = x2 - 10;
-      boolean failed = s.ping < 0L && !pinging(s);
+      boolean failed = !online(s) && !pinging(s);
       String pingText;
       int pingColor;
       if (pinging(s)) {
