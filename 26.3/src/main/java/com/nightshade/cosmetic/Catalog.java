@@ -133,6 +133,7 @@ public final class Catalog {
       wing("fallen", "Fallen Wings", Catalog.Tier.LEGENDARY, 2500, "Black feathers with crimson tips");
       wing("skeletal", "Skeletal Wings", Catalog.Tier.LEGENDARY, 2500, "Bare bones with glowing joints");
       wing("storm", "Storm Wings", Catalog.Tier.LEGENDARY, 2500, "Thundercloud membranes with crackling edges");
+      wing("mech", "Mech Wings", Catalog.Tier.LEGENDARY, 2500, "Steel blades that fan open, with glowing tips");
       wing("seraph", "Seraph Wings", Catalog.Tier.MYTHIC, 6000, "Two pairs of gold-tipped white wings");
       wing("starlight", "Starlight Wings", Catalog.Tier.MYTHIC, 6000, "Two pairs of night-sky feathers full of stars");
       wing("nebula", "Nebula Wings", Catalog.Tier.MYTHIC, 6000, "Butterfly wings swirling with a galaxy");
