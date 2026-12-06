@@ -83,7 +83,29 @@ public final class MeshModel {
             }
          }
 
+         List<Integer> tints = new ArrayList<>();
+         if (b.has("nightshade_quads")) {
+            // free-form polygons (Blockbench meshes, see tools/models/meshwings.py); drawn from both sides so thin
+            // shells and open sheets never lose a face to back-face culling
+            for (int i = 0; i < quads.size(); i++) {
+               tints.add(-1);
+            }
+
+            for (JsonElement poly : b.getAsJsonArray("nightshade_quads")) {
+               float[] r = vec(poly);
+               int tint = r.length > 20 ? 0xFF000000 | (int)r[20] : -1;
+               if (polygon(r, pivot, false, quads)) {
+                  polygon(r, pivot, true, quads);
+                  tints.add(tint);
+                  tints.add(tint);
+               }
+            }
+         }
+
          bone.quads = quads.toArray(new float[0][]);
+         if (!tints.isEmpty()) {
+            bone.tints = tints.stream().mapToInt(Integer::intValue).toArray();
+         }
          index.put(name, this.bones.size());
          pivots.put(name, pivot);
          this.bones.add(bone);
@@ -167,14 +189,16 @@ public final class MeshModel {
 
          Matrix3f normal = new Matrix3f(m).invert().transpose();
 
-         for (float[] q : bone.quads) {
+         for (int qi = 0; qi < bone.quads.length; qi++) {
+            float[] q = bone.quads[qi];
+            int color = bone.tints == null ? -1 : bone.tints[qi];
             normal.transform(nrm.set(q[20], q[21], q[22])).normalize();
 
             for (int v = 0; v < 4; v++) {
                int o = v * 5;
                m.transformPosition(p.set(q[o], q[o + 1], q[o + 2]));
                vc.addVertex(base, p.x * unit, p.y * unit, p.z * unit)
-                  .setColor(-1)
+                  .setColor(color)
                   .setUv(q[o + 3], q[o + 4])
                   .setOverlay(overlay)
                   .setLight(light)
@@ -253,6 +277,39 @@ public final class MeshModel {
       quad(out, new float[][]{l[0], l[1], l[2], l[3]}, u3, v1, u4, v2, 0, 0, 1, mirror, texW, texH, rot);
    }
 
+   /** One mesh polygon: Bedrock pixels and 0..1 texture coordinates per corner, turned into this bone's y-down space. */
+   private static boolean polygon(float[] r, float[] bonePivot, boolean flip, List<float[]> out) {
+      float[] q = new float[23];
+      for (int i = 0; i < 4; i++) {
+         int s = (flip ? 3 - i : i) * 5;
+         q[i * 5] = r[s] - bonePivot[0];
+         q[i * 5 + 1] = bonePivot[1] - r[s + 1];
+         q[i * 5 + 2] = r[s + 2] - bonePivot[2];
+         q[i * 5 + 3] = r[s + 3];
+         q[i * 5 + 4] = r[s + 4];
+      }
+
+      // Newell's normal, so a slightly bent quad (or a triangle with a repeated corner) still faces the right way
+      float nx = 0.0F, ny = 0.0F, nz = 0.0F;
+      for (int i = 0; i < 4; i++) {
+         int a = i * 5, b = (i + 1) % 4 * 5;
+         nx += (q[a + 1] - q[b + 1]) * (q[a + 2] + q[b + 2]);
+         ny += (q[a + 2] - q[b + 2]) * (q[a] + q[b]);
+         nz += (q[a] - q[b]) * (q[a + 1] + q[b + 1]);
+      }
+
+      float len = (float)Math.sqrt(nx * nx + ny * ny + nz * nz);
+      if (len < 1.0E-6F) {
+         return false;
+      }
+
+      q[20] = nx / len;
+      q[21] = ny / len;
+      q[22] = nz / len;
+      out.add(q);
+      return true;
+   }
+
    private static void face(List<float[]> out, JsonObject faces, String name, float[][] v, float nx, float ny, float nz, float texW, float texH, Matrix4f rot) {
       if (!faces.has(name)) {
          return;
@@ -322,6 +379,8 @@ public final class MeshModel {
       float rz;
       boolean glow;
       float[][] quads;
+      /** Per-quad vertex colour (ARGB), or null when every quad is untinted. */
+      int[] tints;
    }
 
    /** Bedrock keyframe animation: per bone rotation and position channels, linear or smooth between keys. */

@@ -18,5 +18,9 @@ for f in $HERE/../bbmodel/*.bbmodel; do
     node $HERE/check.js "$BB" $HERE/../bbmodel "$RES" "$OUT:$LIBS:$RES" $id $t $a 2>&1 | grep -v "Picked up" || fail=1
   done
 done
+for f in $HERE/../bbmodel_mesh/*.bbmodel; do   # mesh wings: the shape at rest (their animations are added at build time)
+  [ -e "$f" ] || continue
+  node $HERE/check.js "$BB" $HERE/../bbmodel_mesh "$RES" "$OUT:$LIBS:$RES" $(basename $f .bbmodel) 0 2>&1 | grep -v "Picked up" || fail=1
+done
 rm -rf $OUT
 exit $fail

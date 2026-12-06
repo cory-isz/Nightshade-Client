@@ -38,6 +38,14 @@ const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', 
         pts.push([v.x, v.y, v.z, uv.getX(i), uv.getY(i)]);
       }
     }
+    for (const m of (window.Mesh ? Mesh.all : [])) { // Blockbench meshes: every corner of every face
+      const pos = m.mesh.geometry.attributes.position;
+      const uv = m.mesh.geometry.attributes.uv;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m.mesh.matrixWorld);
+        pts.push([v.x, v.y, v.z, uv.getX(i), uv.getY(i)]);
+      }
+    }
     return pts;
   }, { text: fs.readFileSync(path.join(bbmDir, id + '.bbmodel'), 'utf8'), time: +time, anim });
   await b.close(); srv.close();

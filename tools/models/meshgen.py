@@ -451,5 +451,11 @@ def build(out, ids):
 
 if __name__ == "__main__":
     import designs
+    import meshwings
     MODELS.update(designs.MODELS)
-    build(sys.argv[1], sys.argv[2:] or list(MODELS))
+    # wings drawn on the Blockbench mesh designs are built by meshwings.py instead; their old cube designs stay here
+    meshed = set(meshwings.VARIANTS) | {f[:-8] for f in os.listdir(meshwings.SRC) if f.endswith(".bbmodel")}
+    ids = sys.argv[2:] or [i for i in MODELS if i not in meshed]
+    if meshed & set(ids):
+        sys.exit(f"built by meshwings.py, not here: {' '.join(sorted(meshed & set(ids)))}")
+    build(sys.argv[1], ids)

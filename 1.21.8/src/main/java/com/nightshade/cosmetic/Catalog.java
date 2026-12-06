@@ -132,7 +132,7 @@ public final class Catalog {
       wing("biolume", "Biolume Wings", Catalog.Tier.LEGENDARY, 2500, "Deep-sea fins with glowing spots that ripple");
       wing("prism", "Prism Wings", Catalog.Tier.MYTHIC, 6000, "Glass blades in every colour of the rainbow");
       wing("void", "Void Wings", Catalog.Tier.LEGENDARY, 2500, "Dark membrane wings with a violet glow");
-      wing("dragon", "Dragon Wings", Catalog.Tier.LEGENDARY, 2500, "Scaled membrane wings with horn spikes");
+      wing("dragon", "Dragon Wings", Catalog.Tier.LEGENDARY, 2500, "Green dragon wings with golden claws");
       wing("demon", "Demon Wings", Catalog.Tier.LEGENDARY, 2500, "Blood-red membrane wings with burning edges");
       wing("fallen", "Fallen Wings", Catalog.Tier.LEGENDARY, 2500, "Black feathers with crimson tips");
       wing("skeletal", "Skeletal Wings", Catalog.Tier.LEGENDARY, 2500, "Bare bones with glowing joints");
@@ -141,6 +141,10 @@ public final class Catalog {
       wing("seraph", "Seraph Wings", Catalog.Tier.MYTHIC, 6000, "Two pairs of gold-tipped white wings");
       wing("starlight", "Starlight Wings", Catalog.Tier.MYTHIC, 6000, "Two pairs of night-sky feathers full of stars");
       wing("nebula", "Nebula Wings", Catalog.Tier.MYTHIC, 6000, "Butterfly wings swirling with a galaxy");
+      wing("butterfly", "Butterfly Wings", Catalog.Tier.RARE, 900, "Teal butterfly wings with glowing eyespots");
+      wing("archangel", "Archangel Wings", Catalog.Tier.LEGENDARY, 2500, "Huge layered wings of soft white feathers");
+      wing("devil", "Devil Wings", Catalog.Tier.LEGENDARY, 2500, "Ragged crimson bat wings on black bones");
+      wing("elder_dragon", "Elder Dragon Wings", Catalog.Tier.MYTHIC, 6000, "Weathered stone-grey dragon wings with clawed tips");
       cape("cape_moon", "Nightshade Cape", Catalog.Tier.FREE, 0, "The Nightshade moon, raised in 3D");
       cape("cape_stars", "Starfall Cape", Catalog.Tier.COMMON, 300, "Glowing stars on a midnight cape");
       cape("cape_dusk", "Dusk Cape", Catalog.Tier.COMMON, 300, "Violet fading into sunset orange");
