@@ -1507,3 +1507,145 @@ def w_biolume():
     wing_anims(m, names, idle=(4, 2.4, 20), fly=(24, 0.9, 6))
     m.anims["animation.biolume.idle"]["bones"].update(idle_x)
     return m
+
+
+# ---------------------------------------------------------------- Winter 2026 limiteds (sold through remote content)
+
+def snowflake(m, bone, c, r, paint, arms=6):
+    """A flat six-armed snowflake with little side branches."""
+    x, y, z = c
+    for j in range(arms):
+        a = 360 * j / arms
+        m.cube(bone, [x - 0.15, y, z - 0.08], [0.3, r, 0.16], paint, rotation=(0, 0, a), pivot=[x, y, z])
+        for t, bl in ((0.45, 0.35), (0.72, 0.25)):
+            for sgn in (-1, 1):
+                m.cube(bone, [x - 0.1, y + r * t, z - 0.08], [0.2, r * bl, 0.16], paint, rotation=(0, 0, a + sgn * 40),
+                       pivot=[x, y + r * t, z])
+    m.cube(bone, [x - 0.3, y - 0.3, z - 0.1], [0.6, 0.6, 0.2], paint)
+
+
+@model
+def w_winter_frostbite_wings():
+    flake = Paint.solid("#f2fdff")
+
+    def extra(m, wing, glow, s, k, f):
+        wx, wy, wz = wrist(s, span=11.5, slope=16)
+        snowflake(m, glow, [wx, wy + 1.0, wz - 0.4], 1.8, flake)
+        rng = np.random.default_rng(11 if s > 0 else 12)
+        crys = Paint.field(lambda u, v: rgba(mix("#ffffff", "#9fe6ff", v), 210), noise=3)
+        for _ in range(7):                                   # frost crystals growing on the feathers
+            t = rng.uniform(0.1, 0.95)
+            x = s * (3 + t * 9)
+            y = 23.4 + t * 3 - rng.uniform(3, 10)
+            m.cube(glow, [x - 0.35, y - 0.6, 4.35], [0.7, 1.2, 0.5], crys, rotation=(0, 45, rng.uniform(-30, 30)),
+                   pivot=[x, y, 4.6])
+    return feathered("winter_frostbite_wings", "#e6f6ff", "#8fcdf5", "#ffffff", "#f4fbff", tipcol="#ffffff",
+                     edge="#bfeaff", glow_tips="#c8f6ff", specks="#ffffff", n=8, span=11.5, lengths=(8.5, 15.5),
+                     fan=(2, 40), cup=0.3, layers=3, slope=16, extra=extra)
+
+
+@model
+def w_winter_aurora_wings():
+    def aurora(u, v):
+        band = np.sin(u * 7 + np.sin(v * 5) * 1.6) * 0.5 + 0.5
+        col = mix("#3cffb0", "#2fd8ff", band)
+        col = mix(col, "#b45cff", smooth(v, 0.55, 1.0))
+        a = smooth(np.sin(u * 11 + v * 3) * 0.5 + 0.5, 0.1, 0.6) * (1 - smooth(v, 0.8, 1.0)) * 235
+        return rgba(col, a)
+
+    def extra(m, wing, glow, s, k, f):
+        side = "right" if s < 0 else "left"
+        g = m.bone(f"glow_{side}_aurora", [s * 2, 23, 4.7], parent=f"{side}_wing")
+        for j in range(3):                                   # three rippling curtains of light
+            plane(m, g, s * (2.5 + j * 3.2), s * (7.5 + j * 3.2), 13.5 + j * 1.2, 25.5 + j * 1.6, 4.7 + 0.15 * j,
+                  Paint.field(aurora, seed=j, noise=0), root_x=s * (2.5 + j * 3.2), thick=0.05,
+                  rotation=(0, 0, -s * (8 + j * 10)), pivot=[s * (2.5 + j * 3.2), 25.5, 4.7])
+    m = feathered("winter_aurora_wings", "#16203f", "#070b1c", "#1f2b52", "#2a3866", sheen="#2fd8ff", specks="#e8fff6",
+                  n=8, span=12, lengths=(9, 16.5), fan=(2, 40), cup=0.3, layers=2, extra=extra)
+    for side in ("right", "left"):
+        m.anims["animation.winter_aurora_wings.idle"]["bones"][f"glow_{side}_aurora"] = {
+            "rotation": wave(5, 3.0, axis=0), "position": bob(3.0, 0.4, axis=2)}
+    return m
+
+
+@model
+def h_winter_frost_crown():
+    m = hat("winter_frost_crown")
+    r = m.bone("crown", [0, 24, 0])
+    silver = Paint.grad("#f4fbff", "#a9c6dc", edge=0.15, noise=3, shine=0.35)
+    ring(m, r, 0, 31.8, 0, 4.75, 0.5, 0.9, silver, n=18)
+    g = m.bone("glow_ice", [0, 24, 0], parent="crown")
+    ice = Paint.field(lambda u, v: rgba(mix("#ffffff", "#8fdcff", v), 200), noise=3)
+    for k in range(10):                                      # ice spikes, tallest at the front
+        a = 2 * math.pi * k / 10 - math.pi / 2
+        x, z = 4.6 * math.cos(a), 4.6 * math.sin(a)
+        h = 2.0 + 2.2 * max(0.0, -math.sin(a)) + (0.6 if k % 2 else 0)
+        seg(m, g, [x, 32.4, z], [x * 1.08, 32.4 + h, z * 1.08], 0.8, ice, depth=0.8)
+    f = m.bone("glow_flake", [0, 38.6, -4.6], parent="crown")
+    snowflake(m, f, [0, 38.6, -4.6], 1.6, Paint.solid("#eafcff"))
+    m.anim("idle", 4.0, {"glow_flake": {"rotation": spin(4.0, axis=2)}})
+    return m
+
+
+@model
+def pet_winter_globe():
+    m = pet("pet_winter_globe")
+    b = m.bone("globe", [0, 0, 0])
+    wood = Paint.grad("#8a5a32", "#5a3618", edge=0.2, noise=4, shine=0.15)
+    lathe(m, b, 0, 0, -4.0, [(0.6, 3.0), (0.9, 2.7), (0.4, 2.9)], wood, sides=2)
+    m.cube(b, [-0.8, -3.4, -2.75], [1.6, 0.6, 0.2], Paint.solid("#e8c060"))      # brass name plate
+    tree = m.bone("glow_tree", [0, 0, 0], parent="globe")
+    pine = Paint.grad("#4fd06a", "#1f8a3a", edge=0.15, noise=4)
+    m.cube(tree, [-0.25, -2.1, -0.25], [0.5, 0.8, 0.5], Paint.solid("#6a4020"))
+    lathe(m, tree, 0, 0, -1.3, [(0.9, 1.4), (0.8, 1.0), (0.7, 0.6), (0.4, 0.25)], pine, sides=2)
+    star4(m, tree, [0, 1.95, 0], 0.8, Paint.solid("#ffe066"))
+    snow = m.bone("glow_snow", [0, 0, 0], parent="globe")
+    rng = np.random.default_rng(4)
+    for _ in range(9):
+        x, y, z = rng.uniform(-1.8, 1.8), rng.uniform(-1.6, 1.8), rng.uniform(-1.8, 1.8)
+        m.cube(snow, [x - 0.15, y - 0.15, z - 0.15], [0.3, 0.3, 0.3], Paint.solid("#ffffff"))
+    glass = m.bone("glow_glass", [0, 0, 0], parent="globe")
+    lathe(m, glass, 0, 0, -2.6, [(0.7, 2.0), (0.9, 2.6), (1.4, 2.8), (0.9, 2.6), (0.7, 2.0), (0.4, 1.2)],
+          Paint.field(lambda u, v: rgba(mix("#ffffff", "#cfefff", v), 55), noise=0), sides=2)
+    m.anim("idle", 4.0, {"glow_snow": {"rotation": spin(4.0)}, "globe": {"position": bob(4.0, 0.4)}})
+    m.anim("sleep", 4.0, {"glow_snow": {"rotation": spin(4.0)}})
+    return m
+
+
+@model
+def pet_winter_reindeer():
+    m = pet("pet_winter_reindeer")
+    fur = Paint.grad("#9a6a40", "#6e4626", edge=0.15, noise=5)
+    light = Paint.grad("#e8d2b0", "#c8a87e", edge=0.1, noise=4)
+    b = m.bone("body", [0, 0, 0])
+    m.cube(b, [-1.5, -1.0, -2.6], [3.0, 2.6, 5.2], fur)
+    m.cube(b, [-1.2, -1.15, -2.2], [2.4, 0.3, 4.4], light)                       # pale belly
+    m.cube(b, [-0.5, 0.6, 2.5], [1.0, 1.0, 0.8], Paint.solid("#f6f0e6"))          # tail
+    for x in (-1.0, 1.0):
+        for z in (-1.8, 1.8):
+            lb = m.bone(f"leg_{'l' if x > 0 else 'r'}{'f' if z < 0 else 'b'}", [x, -1.0, z], parent="body")
+            m.cube(lb, [x - 0.4, -3.6, z - 0.4], [0.8, 2.8, 0.8], fur)
+            m.cube(lb, [x - 0.45, -3.9, z - 0.45], [0.9, 0.5, 0.9], Paint.solid("#3a2616"))
+    h = m.bone("head", [0, 1.2, -2.4], parent="body")
+    m.cube(h, [-1.0, 1.0, -3.6], [2.0, 2.2, 2.2], fur)                          # neck and head
+    m.cube(h, [-0.7, 1.2, -4.8], [1.4, 1.4, 1.3], light)                         # muzzle
+    for s in (-1, 1):
+        m.cube(h, [s * 0.55 - 0.2, 2.5, -3.65], [0.4, 0.4, 0.1], Paint.solid("#141010"))
+        m.cube(h, [s * 1.0 - 0.3, 2.6, -2.2], [0.6, 0.9, 0.3], fur, rotation=(0, 0, -s * 40), pivot=[s * 1.0, 2.8, -2.0])
+        ant = Paint.grad("#e8dcc0", "#b8a37a", edge=0.1, noise=3)
+        base = [s * 0.6, 3.2, -2.6]
+        mid = [s * 1.4, 4.8, -2.4]
+        top = [s * 2.0, 6.0, -2.0]
+        seg(m, h, base, mid, 0.4, ant)
+        seg(m, h, mid, top, 0.32, ant)
+        seg(m, h, mid, [s * 1.2, 5.6, -3.2], 0.28, ant)
+        seg(m, h, [s * 1.8, 5.6, -2.2], [s * 2.6, 6.2, -2.8], 0.25, ant)
+    nose = m.bone("glow_nose", [0, 1.9, -4.9], parent="head")
+    m.cube(nose, [-0.4, 1.5, -5.2], [0.8, 0.8, 0.6], Paint.grad("#ff6a5a", "#e01a1a", edge=0.0, noise=4))
+    trot = lambda ph: {"rotation": wave(18, 0.6, phase=ph)}
+    m.anim("idle", 0.6, {"leg_lf": trot(0), "leg_rb": trot(0), "leg_rf": trot(math.pi), "leg_lb": trot(math.pi),
+                         "body": {"position": bob(0.3, 0.25)}, "head": {"rotation": wave(4, 0.6, axis=0)}})
+    m.anim("sleep", 3.0, {"head": {"rotation": [25, 0, 0]}, "leg_lf": {"rotation": [-80, 0, 0]},
+                          "leg_rf": {"rotation": [-80, 0, 0]}, "leg_lb": {"rotation": [80, 0, 0]},
+                          "leg_rb": {"rotation": [80, 0, 0]}, "body": {"position": [0, -2.5, 0]}})
+    return m
