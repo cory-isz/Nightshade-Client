@@ -7,6 +7,8 @@ API = "https://api.cloudflare.com/client/v4"
 HERE = pathlib.Path(__file__).parent
 SCRIPT, DBNAME, SUB = "nightshade-cosmetics", "nightshade-cosmetics", sys.argv[1] if len(sys.argv) > 1 else "nightshadeclient"
 OWNER_HASH = os.environ["OWNER_HASH"]  # SHA-256 of the owner key (not the key itself)
+if len(OWNER_HASH) != 64:
+    sys.exit("OWNER_HASH must be the 64-character SHA-256 hex of the owner key")
 
 def cf(method, path, data=None, raw=None, ctype="application/json"):
     body = raw if raw is not None else (json.dumps(data).encode() if data is not None else None)
@@ -32,8 +34,12 @@ print("database:", DBNAME, "ok" if dbid else "FAILED")
 q = cf("POST", f"/accounts/{acct}/d1/database/{dbid}/query", {"sql": (HERE / "schema.sql").read_text()})
 print("schema:", q.get("success"), q.get("errors"))
 # 3. worker (two ES modules) with the database and the owner-key hash bound
-meta = {"main_module": "worker.js", "compatibility_date": "2026-11-01",
-        "bindings": [{"type": "d1", "name": "DB", "id": dbid}, {"type": "plain_text", "name": "OWNER_HASH", "text": OWNER_HASH}]}
+# carry over what the live worker already has: VERIFY_URL as is, and its secrets (VERIFY_KEY) untouched
+live = {x["name"]: x for x in (cf("GET", f"/accounts/{acct}/workers/scripts/{SCRIPT}/settings").get("result") or {}).get("bindings", [])}
+binds = [{"type": "d1", "name": "DB", "id": dbid}, {"type": "plain_text", "name": "OWNER_HASH", "text": OWNER_HASH}]
+if "VERIFY_URL" in live:
+    binds.append({"type": "plain_text", "name": "VERIFY_URL", "text": live["VERIFY_URL"]["text"]})
+meta = {"main_module": "worker.js", "compatibility_date": "2026-11-01", "bindings": binds, "keep_bindings": ["secret_text"]}
 b = uuid.uuid4().hex
 parts = [("metadata", "blob", "application/json", json.dumps(meta).encode())]
 for f in ("worker.js", "shop.js"):
