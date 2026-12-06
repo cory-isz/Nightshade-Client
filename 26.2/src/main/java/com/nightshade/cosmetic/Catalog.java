@@ -127,6 +127,10 @@ public final class Catalog {
       wing("sakura", "Sakura Wings", Catalog.Tier.RARE, 900, "Wings made of cherry blossom petals");
       wing("crystal", "Crystal Wings", Catalog.Tier.RARE, 900, "Faceted shards that catch the light");
       wing("circuit", "Circuit Wings", Catalog.Tier.RARE, 900, "Armoured plates with glowing lines");
+      wing("origami", "Origami Wings", Catalog.Tier.RARE, 900, "Folded paper flaps with real creases");
+      wing("clockwork", "Clockwork Wings", Catalog.Tier.LEGENDARY, 2500, "Copper plates driven by turning brass gears");
+      wing("biolume", "Biolume Wings", Catalog.Tier.LEGENDARY, 2500, "Deep-sea fins with glowing spots that ripple");
+      wing("prism", "Prism Wings", Catalog.Tier.MYTHIC, 6000, "Glass blades in every colour of the rainbow");
       wing("void", "Void Wings", Catalog.Tier.LEGENDARY, 2500, "Dark membrane wings with a violet glow");
       wing("dragon", "Dragon Wings", Catalog.Tier.LEGENDARY, 2500, "Scaled membrane wings with horn spikes");
       wing("demon", "Demon Wings", Catalog.Tier.LEGENDARY, 2500, "Blood-red membrane wings with burning edges");

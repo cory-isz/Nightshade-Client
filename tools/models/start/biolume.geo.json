@@ -1,0 +1,432 @@
+{
+ "format_version": "1.12.0",
+ "minecraft:geometry": [
+  {
+   "description": {
+    "identifier": "geometry.biolume",
+    "texture_width": 512,
+    "texture_height": 512
+   },
+   "bones": [
+    {
+     "name": "right_wing",
+     "pivot": [
+      -2,
+      22,
+      2.6
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "cubes": []
+    },
+    {
+     "name": "glow_right_fin",
+     "pivot": [
+      -2,
+      22,
+      2.6
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "cubes": [],
+     "parent": "right_wing"
+    },
+    {
+     "name": "glow_right_lobe0",
+     "pivot": [
+      -2,
+      22.0,
+      3.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -15,
+        19.0,
+        3.0
+       ],
+       "size": [
+        13,
+        6.0,
+        0.2
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          0,
+          0
+         ],
+         "uv_size": [
+          52,
+          24
+         ]
+        },
+        "south": {
+         "uv": [
+          53,
+          0
+         ],
+         "uv_size": [
+          52,
+          24
+         ]
+        }
+       },
+       "rotation": [
+        0,
+        -10,
+        20
+       ],
+       "pivot": [
+        -2,
+        22.0,
+        3.0
+       ]
+      }
+     ],
+     "parent": "glow_right_fin"
+    },
+    {
+     "name": "glow_right_lobe1",
+     "pivot": [
+      -2,
+      19.5,
+      3.3
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -12,
+        16.5,
+        3.3
+       ],
+       "size": [
+        10,
+        6.0,
+        0.2
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          106,
+          0
+         ],
+         "uv_size": [
+          40,
+          24
+         ]
+        },
+        "south": {
+         "uv": [
+          147,
+          0
+         ],
+         "uv_size": [
+          40,
+          24
+         ]
+        }
+       },
+       "rotation": [
+        0,
+        -10,
+        -2
+       ],
+       "pivot": [
+        -2,
+        19.5,
+        3.3
+       ]
+      }
+     ],
+     "parent": "glow_right_fin"
+    },
+    {
+     "name": "glow_right_lobe2",
+     "pivot": [
+      -2,
+      17.0,
+      3.6
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -9,
+        14.0,
+        3.6
+       ],
+       "size": [
+        7,
+        6.0,
+        0.2
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          188,
+          0
+         ],
+         "uv_size": [
+          28,
+          24
+         ]
+        },
+        "south": {
+         "uv": [
+          217,
+          0
+         ],
+         "uv_size": [
+          28,
+          24
+         ]
+        }
+       },
+       "rotation": [
+        0,
+        -10,
+        -24
+       ],
+       "pivot": [
+        -2,
+        17.0,
+        3.6
+       ]
+      }
+     ],
+     "parent": "glow_right_fin"
+    },
+    {
+     "name": "left_wing",
+     "pivot": [
+      2,
+      22,
+      2.6
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "cubes": []
+    },
+    {
+     "name": "glow_left_fin",
+     "pivot": [
+      2,
+      22,
+      2.6
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "cubes": [],
+     "parent": "left_wing"
+    },
+    {
+     "name": "glow_left_lobe0",
+     "pivot": [
+      2,
+      22.0,
+      3.0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        2,
+        19.0,
+        3.0
+       ],
+       "size": [
+        13,
+        6.0,
+        0.2
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          246,
+          0
+         ],
+         "uv_size": [
+          52,
+          24
+         ]
+        },
+        "south": {
+         "uv": [
+          299,
+          0
+         ],
+         "uv_size": [
+          52,
+          24
+         ]
+        }
+       },
+       "rotation": [
+        0,
+        10,
+        -20
+       ],
+       "pivot": [
+        2,
+        22.0,
+        3.0
+       ]
+      }
+     ],
+     "parent": "glow_left_fin"
+    },
+    {
+     "name": "glow_left_lobe1",
+     "pivot": [
+      2,
+      19.5,
+      3.3
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        2,
+        16.5,
+        3.3
+       ],
+       "size": [
+        10,
+        6.0,
+        0.2
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          352,
+          0
+         ],
+         "uv_size": [
+          40,
+          24
+         ]
+        },
+        "south": {
+         "uv": [
+          393,
+          0
+         ],
+         "uv_size": [
+          40,
+          24
+         ]
+        }
+       },
+       "rotation": [
+        0,
+        10,
+        2
+       ],
+       "pivot": [
+        2,
+        19.5,
+        3.3
+       ]
+      }
+     ],
+     "parent": "glow_left_fin"
+    },
+    {
+     "name": "glow_left_lobe2",
+     "pivot": [
+      2,
+      17.0,
+      3.6
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        2,
+        14.0,
+        3.6
+       ],
+       "size": [
+        7,
+        6.0,
+        0.2
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          434,
+          0
+         ],
+         "uv_size": [
+          28,
+          24
+         ]
+        },
+        "south": {
+         "uv": [
+          463,
+          0
+         ],
+         "uv_size": [
+          28,
+          24
+         ]
+        }
+       },
+       "rotation": [
+        0,
+        10,
+        24
+       ],
+       "pivot": [
+        2,
+        17.0,
+        3.6
+       ]
+      }
+     ],
+     "parent": "glow_left_fin"
+    }
+   ]
+  }
+ ]
+}

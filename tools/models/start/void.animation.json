@@ -156,6 +156,34 @@
        "lerp_mode": "catmullrom"
       }
      }
+    },
+    "glow_right_shards": {
+     "rotation": {
+      "0.0": [
+       0,
+       0,
+       0
+      ],
+      "4.0": [
+       0,
+       0,
+       360
+      ]
+     }
+    },
+    "glow_left_shards": {
+     "rotation": {
+      "0.0": [
+       0,
+       0,
+       0
+      ],
+      "4.0": [
+       0,
+       0,
+       -360
+      ]
+     }
     }
    }
   },

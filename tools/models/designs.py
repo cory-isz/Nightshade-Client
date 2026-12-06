@@ -96,123 +96,268 @@ def petal_paint(base, tip, seed=0):
     return Paint.field(fn, seed=seed)
 
 
-def feathered(ident, base, tip, cover, arm, edge=None, glow_tips=None, specks=None, pairs=1, sheen=None,
-              tipcol=None, bars=None, painter=None, cover_painter=None, arm_edge=None):
-    m = Model(ident, tex=1024 if pairs > 1 else 512, density=4)
+def icicle_paint(base, tip, seed=0, **_):
+    """A long jagged shard of ice: pointed tip, frosted edges, a bright core."""
+    def fn(u, v):
+        x = np.abs(u - 0.5) * 2
+        width = 1.0 - smooth(v, 0.45, 1.0) * 0.95
+        jag = 0.08 * (np.sin(v * 37 + seed) > 0.3)
+        col = mix(base, tip, v)
+        col = mix(col, "#ffffff", 0.6 * np.exp(-x ** 2 / 0.05))
+        col = mix(col, "#ffffff", 0.5 * (x > width - 0.18))
+        return rgba(col, alpha(x < width - jag))
+    return Paint.field(fn, seed=seed)
+
+
+def flame_paint(base, tip, seed=0, **_):
+    """A tongue of flame: wavy edges narrowing to a flickering point."""
+    def fn(u, v):
+        x = (u - 0.5) * 2 + 0.18 * np.sin(v * 9 + seed) * v
+        width = (1.0 - v ** 1.6) * (0.9 + 0.1 * np.sin(v * 23 + seed * 2))
+        col = mix(base, tip, smooth(v, 0.2, 0.95))
+        col = mix(col, "#fff3a0", 0.7 * np.exp(-x ** 2 / 0.04) * (1 - v))
+        return rgba(col, alpha(np.abs(x) < width))
+    return Paint.field(fn, seed=seed)
+
+
+def torn_paint(base, tip, tipcol=None, seed=0, **_):
+    """A ragged, battle-worn feather with bites taken out of its edges."""
+    inner = feather_paint(base, tip, tipcol=tipcol, seed=seed)
+
+    def fn(w, h, face):
+        img = inner(w, h, face)
+        rng = np.random.default_rng(seed * 7 + w + h)
+        for _ in range(3):
+            cx, cy, r = rng.choice([0, w - 1]), rng.uniform(0.2, 0.9) * h, rng.uniform(0.15, 0.35) * w
+            yy, xx = np.mgrid[0:h, 0:w]
+            img[((xx - cx) ** 2 + (yy - cy) ** 2) < r * r, 3] = 0
+        return img
+    return fn
+
+
+def feathered(ident, base, tip, cover, arm, *, edge=None, glow_tips=None, specks=None, pairs=1, sheen=None,
+              tipcol=None, bars=None, painter=None, cover_painter=None, arm_edge=None, n=7, span=11.0,
+              lengths=(8.5, 15.7), width=2.3, fan=(4, 34), cup=0.25, layers=2, skip=(), jitter=0.0, slope=14,
+              lower_fan=None, extra=None, idle=(4, 3.0, 18), fly=(26, 0.9, 4)):
+    """A layered bird-style wing. Rows of feathers sit at different depths and the wing curls backwards towards the
+    tip (cup), so it reads as a 3D wing from every side. extra(m, wing, glow, s, k, f) adds per-wing ornaments."""
+    m = Model(ident, tex=1024, density=4)
     names = []
-    rng = np.random.default_rng(len(ident))
+    rng = np.random.default_rng(len(ident) * 31)
+    lerp = lambda ab, t: ab[0] + (ab[1] - ab[0]) * t
     for k in range(pairs):
         f = 1.0 - 0.3 * k
         dy = -6.5 * k
+        zk = 0.9 * k
+        kfan = lower_fan if (k and lower_fan) else fan
         for side, s in SIDES:
             bone = f"{side}_wing{k if k else ''}"
-            root = [s * 2, 22.5 + dy, 2.4 + 0.9 * k]
-            m.bone(bone, root)
+            root = [s * 2, 22.5 + dy, 2.4 + zk]
+            wing = m.bone(bone, root)
             names.append((bone, s, 0.5 * k))
-            span = 11 * f
-            m.cube(m.bones[-1], [min(s * 2, s * (2 + span)), 22 + dy, 2.4 + 0.9 * k], [span, 2.2 * f, 1.2],
-                   Paint.grad(arm, cover, edge=0.12, noise=3), rotation=(0, 0, -s * 14), pivot=[s * 2, 23 + dy, 3])
+            glow = m.bone(f"glow_{bone}", root, parent=bone)
+            sp = span * f
+            armp = Paint.grad(arm, cover, edge=0.12, noise=3)
+            m.cube(wing, [min(s * 2, s * (2 + sp)), 22 + dy, 2.4 + zk], [sp, 2.2 * f, 1.4], armp,
+                   rotation=(0, 0, -s * slope), pivot=[s * 2, 23 + dy, 3])
             if arm_edge:
-                m.cube(m.bones[-1], [min(s * 2, s * (2 + span)), 21.7 + dy, 2.35 + 0.9 * k], [span, 0.5, 1.3],
-                       Paint.grad(arm_edge, arm_edge, edge=0.1, noise=4, shine=0.3), rotation=(0, 0, -s * 14),
+                m.cube(wing, [min(s * 2, s * (2 + sp)), 23.9 * 1 + dy, 2.3 + zk], [sp, 0.5, 1.6],
+                       Paint.grad(arm_edge, arm_edge, edge=0.1, noise=4, shine=0.3), rotation=(0, 0, -s * slope),
                        pivot=[s * 2, 23 + dy, 3])
-            wing = m.bones[-1]
-            glow = None
-            if glow_tips or specks:
-                glow = m.bone(f"glow_{bone}", root, parent=bone)
-            for i in range(7):
-                x = s * (3.0 + i * 1.6 * f)
-                top = 23.4 + i * 0.4 * f + dy
-                length = (8.5 + i * 1.2) * f
-                rot = (0, 0, -s * (4 + i * 5))
-                piv = [x, top, 3.2 + 0.9 * k]
-                z = 3.0 + (i % 2) * 0.12 + 0.9 * k
-                paint = painter(base, tip, seed=i + 10 * k) if painter else \
-                    feather_paint(base, tip, edge=edge, seed=i + 10 * k, sheen=sheen, tipcol=tipcol, bars=bars)
-                m.cube(wing, [x - 1.15 * f, top - length, z], [2.3 * f, length, 0.4], paint, rotation=rot, pivot=piv)
-                if glow_tips:
-                    m.cube(glow, [x - 0.8 * f, top - length + 0.4, z - 0.05], [1.6 * f, 1.6, 0.5],
-                           Paint.grad(glow_tips, glow_tips, edge=0.0, noise=8, shine=0.4), rotation=rot, pivot=piv)
-                if specks:
-                    for _ in range(2):
-                        yy = top - length * rng.uniform(0.25, 0.85)
-                        m.cube(glow, [x - 0.3 + rng.uniform(-0.5, 0.5), yy, z + 0.42], [0.5, 0.5, 0.1],
-                               Paint.solid(specks), rotation=rot, pivot=piv)
-            for i in range(6):
-                x = s * (3.2 + i * 1.7 * f)
-                top = 24.0 + i * 0.45 * f + dy
-                p = cover_painter(cover, tip, seed=20 + i) if cover_painter else \
-                    feather_paint(cover, cover, edge=edge, seed=20 + i, sheen=sheen)
-                m.cube(wing, [x - 1.2 * f, top - 4.5 * f, 3.55 + 0.9 * k], [2.4 * f, 4.5 * f, 0.4], p,
-                       rotation=(0, 0, -s * (6 + i * 4)), pivot=[x, top, 3.7 + 0.9 * k])
-    wing_anims(m, names)
+            rise = math.tan(math.radians(slope))
+            for layer in range(layers):
+                cnt = max(3, n - layer)
+                for i in range(cnt):
+                    if layer == 0 and i in skip:
+                        continue
+                    t = i / (cnt - 1)
+                    x = s * (3.0 + t * (sp - 2.0))
+                    top = 23.4 + abs(x - s * 2) * rise + dy + layer * 0.3
+                    length = lerp(lengths, t) * f * (0.6 ** layer) * (1 + jitter * rng.uniform(-1, 1))
+                    ang = lerp(kfan, t) * (0.85 ** layer) + 2 * layer
+                    z = 3.0 + zk + (i % 2) * 0.12 + 0.48 * layer + cup * 4 * t ** 1.5
+                    rot = (0, s * cup * 50 * t, -s * ang)
+                    piv = [x, top, z + 0.2]
+                    wd = width * f * (1.05 ** layer)
+                    seed = i + 10 * k + 40 * layer
+                    if layer == 0:
+                        paint = painter(base, tip, seed=seed, edge=edge, sheen=sheen, tipcol=tipcol, bars=bars) \
+                            if painter else feather_paint(base, tip, edge=edge, seed=seed, sheen=sheen, tipcol=tipcol, bars=bars)
+                    else:
+                        paint = cover_painter(cover, base, seed=seed) if cover_painter else \
+                            feather_paint(cover, mix(cover, base, 0.5), edge=edge, seed=seed, sheen=sheen,
+                                          bars=bars if layer == 1 else None)
+                    m.cube(wing, [x - wd / 2, top - length, z], [wd, length, 0.4], paint, rotation=rot, pivot=piv)
+                    if layer == 0 and glow_tips:
+                        m.cube(glow, [x - wd * 0.35, top - length + 0.3, z - 0.05], [wd * 0.7, 1.8, 0.5],
+                               Paint.grad(glow_tips, glow_tips, edge=0.0, noise=8, shine=0.4), rotation=rot, pivot=piv)
+                    if layer == 0 and specks:
+                        for _ in range(2):
+                            yy = top - length * rng.uniform(0.25, 0.85)
+                            m.cube(glow, [x - 0.3 + rng.uniform(-0.5, 0.5), yy, z + 0.42], [0.5, 0.5, 0.1],
+                                   Paint.solid(specks), rotation=rot, pivot=piv)
+            if extra:
+                extra(m, wing, glow, s, k, f)
+    wing_anims(m, names, idle=idle, fly=fly)
     return m
+
+
+def star4(m, bone, c, size, paint):
+    """A four-pointed star made of two thin crossed diamonds."""
+    x, y, z = c
+    for rz in (45, 0):
+        sc = size if rz == 45 else size * 0.55
+        m.cube(bone, [x - sc / 2, y - sc / 2, z - 0.1], [sc, sc, 0.2], paint, rotation=(0, 0, rz), pivot=[x, y, z])
+
+
+def wrist(s, k=0, f=1.0, span=11.0, slope=14):
+    """Where the arm of a feathered wing ends."""
+    sp = span * f
+    return [s * (2 + sp), 23 + sp * math.tan(math.radians(slope)) - 6.5 * k, 3.1 + 0.9 * k]
 
 
 @model
 def w_moonlit():
-    return feathered("moonlit", "#b79cff", "#6c4bd6", "#d9cbff", "#efe8ff", specks="#f5e6ff")
+    def extra(m, wing, glow, s, k, f):
+        wx, wy, wz = wrist(s, span=12)
+        moon = Paint.grad("#fbf4ff", "#d9c6ff", edge=0.0, noise=4)
+        for j in range(7):                                   # a crescent moon riding on the wrist
+            a = math.radians(-60 + j * 20)
+            m.cube(glow, [wx + 1.6 * math.cos(a) - 0.4, wy + 2.4 + 1.6 * math.sin(a) - 0.4, wz - 0.3],
+                   [0.8, 0.8, 0.6], moon)
+    return feathered("moonlit", "#b79cff", "#5a3ccc", "#d9cbff", "#efe8ff", specks="#f5e6ff", n=8, span=12,
+                     lengths=(6.5, 15), fan=(0, 46), cup=0.3, layers=2, extra=extra)
 
 
 @model
 def w_frost():
-    return feathered("frost", "#bfe9ff", "#7cc4f2", "#e3f6ff", "#ffffff", tipcol="#ffffff")
+    def extra(m, wing, glow, s, k, f):
+        ice = Paint.field(lambda u, v: rgba(mix("#ffffff", "#a8e4ff", v), 190), noise=3)
+        for j, (t, h) in enumerate(((0.15, 2.2), (0.4, 3.2), (0.65, 2.6), (0.9, 3.8))):
+            x = s * (2.5 + t * 9.0)
+            y = 23.6 + abs(x - s * 2) * math.tan(math.radians(14))
+            seg(m, glow, [x, y, 3.0], [x + s * 0.5, y + h, 3.0 + 0.2 * j], 0.7, ice, depth=0.7)
+    return feathered("frost", "#d6f3ff", "#6fb8ee", "#e8f8ff", "#ffffff", painter=icicle_paint,
+                     cover_painter=lambda c, b, seed: icicle_paint("#ffffff", "#bfe6ff", seed=seed),
+                     n=8, lengths=(9, 15), width=2.0, fan=(6, 30), cup=0.2, layers=2, extra=extra)
 
 
 @model
 def w_raven():
-    return feathered("raven", "#2a2d3a", "#11131a", "#333747", "#3b4052", sheen="#4a7dff")
+    return feathered("raven", "#2a2d3a", "#0d0f15", "#333747", "#3b4052", sheen="#4a7dff", n=6, span=12,
+                     lengths=(10, 18.5), width=2.0, fan=(2, 42), cup=0.4, layers=2, idle=(4, 3.0, 22))
 
 
 @model
 def w_dusk():
-    return feathered("dusk", "#8e5bd6", "#ff9a4a", "#b38ae6", "#d7c0f5")
+    return feathered("dusk", "#8e5bd6", "#ff9a4a", "#b38ae6", "#d7c0f5", n=9, span=11.5, lengths=(10, 13),
+                     width=2.4, fan=(4, 44), cup=0.25, layers=3)
 
 
 @model
 def w_owl():
-    return feathered("owl", "#9a6a3e", "#6b4425", "#b98a5c", "#d8b48a", tipcol="#f3e3c4", bars="#4a2e17")
+    return feathered("owl", "#9a6a3e", "#6b4425", "#b98a5c", "#d8b48a", tipcol="#f3e3c4", bars="#4a2e17", n=8,
+                     span=9.5, lengths=(7.5, 10.5), width=2.6, fan=(6, 40), cup=0.4, layers=4)
 
 
 @model
 def w_angel():
-    return feathered("angel", "#ffffff", "#dfe7fb", "#ffffff", "#ffffff", edge="#ffe08a", arm_edge="#f2c24f")
+    return feathered("angel", "#ffffff", "#dfe7fb", "#ffffff", "#ffffff", edge="#ffd970", arm_edge="#f2c24f", n=9,
+                     span=13, lengths=(9, 18), width=2.3, fan=(0, 40), cup=0.3, layers=3, slope=18)
 
 
 @model
 def w_phoenix():
-    return feathered("phoenix", "#ff3d1f", "#ffb02e", "#ff6a2a", "#ffd36b", tipcol="#fff070", glow_tips="#ffd23f")
+    def extra(m, wing, glow, s, k, f):
+        flame = flame_paint("#ff7a1a", "#ffe066", seed=3)
+        for j, (x, ln, ang) in enumerate(((2.6, 19, 6), (3.4, 22, 12), (4.2, 17, 18))):   # trailing streamers
+            m.cube(wing, [s * x - 0.9, 22.5 - ln, 2.6 + 0.15 * j], [1.8, ln, 0.3], flame,
+                   rotation=(0, 0, -s * ang), pivot=[s * x, 22.5, 2.7])
+        wx, wy, wz = wrist(s, span=11.5)
+        for j in range(4):                                    # flame crest on the wrist
+            seg(m, glow, [wx - s * j * 0.8, wy, wz], [wx - s * j * 0.6 + s * 0.6, wy + 2.5 - j * 0.4, wz], 0.6,
+                Paint.grad("#fff6a0", "#ff8a1a", edge=0.0, noise=6))
+    return feathered("phoenix", "#ff3d1f", "#ffb02e", "#ff6a2a", "#ffd36b", painter=flame_paint,
+                     cover_painter=lambda c, b, seed: flame_paint("#ff5a1a", "#ff9a2a", seed=seed), n=8, span=11.5,
+                     lengths=(10, 17), width=2.4, fan=(0, 36), cup=0.25, layers=2, extra=extra)
 
 
 @model
 def w_fallen():
-    return feathered("fallen", "#1d1a22", "#0d0b10", "#2a2530", "#36303e", tipcol="#c0102a")
+    def extra(m, wing, glow, s, k, f):
+        loose = m.bone(f"{'right' if s < 0 else 'left'}_loose", [s * 9, 14, 4])
+        for j, (x, y, r) in enumerate(((7, 14, 30), (11, 11, -20))):            # feathers drifting down
+            m.cube(loose, [s * x - 0.8, y, 4 + j], [1.6, 5, 0.3], torn_paint("#1d1a22", "#0d0b10", tipcol="#c0102a",
+                   seed=90 + j), rotation=(20, 0, s * r), pivot=[s * x, y + 2.5, 4 + j])
+    m = feathered("fallen", "#1d1a22", "#0d0b10", "#2a2530", "#36303e", tipcol="#c0102a", painter=torn_paint,
+                  n=8, lengths=(9, 16), jitter=0.22, skip=(3, 6), fan=(10, 38), cup=0.15, layers=2, slope=6,
+                  idle=(3, 3.6, 10), extra=extra)
+    for side in ("right", "left"):
+        m.anims["animation.fallen.idle"]["bones"][f"{side}_loose"] = {"position": bob(3.6, 1.2),
+                                                                      "rotation": wave(8, 3.6, axis=2)}
+    return m
 
 
 @model
 def w_seraph():
-    return feathered("seraph", "#ffffff", "#e7ecfa", "#ffffff", "#ffffff", edge="#ffd86b", glow_tips="#ffe9a0", pairs=2,
-                     arm_edge="#f2c24f")
+    def extra(m, wing, glow, s, k, f):
+        if k == 0:
+            star4(m, glow, [w + 0 for w in wrist(s, span=13, slope=20)][:2] + [3.0], 1.6, Paint.solid("#fff3b0"))
+    return feathered("seraph", "#ffffff", "#e7ecfa", "#ffffff", "#ffffff", edge="#ffd86b", glow_tips="#ffe9a0",
+                     pairs=2, arm_edge="#f2c24f", n=8, span=13, lengths=(9, 16), fan=(0, 34), lower_fan=(14, 44),
+                     cup=0.3, layers=3, slope=20, extra=extra)
 
 
 @model
 def w_starlight():
+    def extra(m, wing, glow, s, k, f):
+        wx, wy, wz = wrist(s, k, f)
+        star4(m, glow, [wx, wy + 0.5, wz - 0.4], 2.2 * f, Paint.grad("#fffbe0", "#ffe36b", edge=0.0, noise=6))
     return feathered("starlight", "#1f2a63", "#0b1033", "#2c3a80", "#3a4aa0", specks="#fff6c0", pairs=2,
-                     tipcol="#5b3fb0")
+                     tipcol="#6b4fd0", n=8, lengths=(8, 15), fan=(2, 38), lower_fan=(24, 60), cup=0.3, layers=2,
+                     extra=extra)
+
+
+def branch(m, bone, s, pts, thick, paint):
+    for a, b in zip(pts, pts[1:]):
+        seg(m, bone, a, b, thick, paint)
+        thick *= 0.85
 
 
 @model
 def w_verdant():
+    def extra(m, wing, glow, s, k, f):
+        bark = Paint.field(lambda u, v: mix("#6b4a2a", "#4a3018", 0.5 + 0.5 * np.sin(v * 30)), noise=5)
+        branch(m, wing, s, [[s * 2, 22.8, 3.4], [s * 5, 25.0, 4.2], [s * 8.5, 25.8, 3.6], [s * 12.5, 28.2, 4.4]], 1.3, bark)
+        leaf = leaf_paint("#7ad35a", "#d8f8b8", seed=5)
+        for j, (t, ang, ln) in enumerate(((0.3, 60, 4), (0.55, 110, 3.5), (0.8, 40, 4.5), (0.95, 140, 3))):
+            x = s * (2 + t * 10.5)
+            y = 23 + t * 5.2
+            m.cube(wing, [x - 1.0, y, 4.3 + 0.1 * j], [2.0, ln, 0.25], leaf, rotation=(20, s * 30, -s * (ang - 90)),
+                   pivot=[x, y, 4.4])
     return feathered("verdant", "#5fbf4a", "#2f8a2c", "#78d35d", "#4f8f2f",
-                     painter=lambda b, t, seed: leaf_paint(b, "#c8f0a0", seed),
-                     cover_painter=lambda b, t, seed: leaf_paint("#8fdc6a", "#d8f8b8", seed))
+                     painter=lambda b, t, seed, **_: leaf_paint(b, "#c8f0a0", seed),
+                     cover_painter=lambda b, t, seed: leaf_paint("#8fdc6a", "#d8f8b8", seed), n=8, lengths=(8, 14),
+                     width=2.8, jitter=0.15, fan=(0, 50), cup=0.45, layers=2, extra=extra)
 
 
 @model
 def w_sakura():
-    return feathered("sakura", "#ffc3d8", "#ff8fb6", "#ffe0ea", "#ffd1e0",
-                     painter=lambda b, t, seed: petal_paint(b, t, seed),
-                     cover_painter=lambda b, t, seed: petal_paint("#ffe6ef", "#ffb3cc", seed))
+    def extra(m, wing, glow, s, k, f):
+        bark = Paint.grad("#5a3a2e", "#3a241c", edge=0.15, noise=5)
+        branch(m, wing, s, [[s * 2, 22.8, 3.4], [s * 6, 24.5, 4.4], [s * 9.5, 26.8, 3.8], [s * 13, 27.6, 4.6]], 1.1, bark)
+        petal = Paint.grad("#ffd6e6", "#ff9cc2", edge=0.1, noise=4)
+        for j, t in enumerate((0.25, 0.45, 0.62, 0.8, 0.97)):
+            x = s * (2 + t * 11)
+            y = 23.6 + t * 4.2 + (0.6 if j % 2 else -0.3)
+            z = 4.8 + 0.2 * (j % 2)
+            for rz in (0, 36, 72):                               # five-petalled blossoms
+                m.cube(wing, [x - 1.1, y - 0.35, z], [2.2, 0.7, 0.3], petal, rotation=(0, 0, rz), pivot=[x, y, z])
+            m.cube(wing, [x - 0.3, y - 0.3, z + 0.15], [0.6, 0.6, 0.3], Paint.solid("#ffe066"))
+    return feathered("sakura", "#ffc3d8", "#ff8fb6", "#ffe0ea", "#5a3a2e",
+                     painter=lambda b, t, seed, **_: petal_paint(b, t, seed),
+                     cover_painter=lambda b, t, seed: petal_paint("#ffe6ef", "#ffb3cc", seed), n=9, span=11.5,
+                     lengths=(7, 13), width=2.6, jitter=0.1, fan=(0, 48), cup=0.35, layers=2, extra=extra)
 
 
 # ---------------------------------------------------------------- insect wings
@@ -227,7 +372,7 @@ def lobe(u, v, cx, cy, rx, ry, tail=None):
 
 
 def insect(ident, fore_fn, hind_fn, glow=False, fore=(13, 11), hind=(10, 9), idle=(6, 2.6, 22), fly=(38, 0.5, 8),
-           tex=512, extra=None):
+           tex=512, extra=None, tilt=(12, 22)):
     m = Model(ident, tex=tex, density=5)
     names = []
     for side, s in SIDES:
@@ -239,10 +384,10 @@ def insect(ident, fore_fn, hind_fn, glow=False, fore=(13, 11), hind=(10, 9), idl
         hw, hh = hind
         x0, x1 = s * 1.5, s * (1.5 + fw)
         plane(m, b, x0, x1, 21, 21 + fh, 3.0, Paint.field(fore_fn, noise=2), root_x=x0,
-              rotation=(0, 0, -s * 12), pivot=[s * 1.5, 21.5, 3.0])
+              rotation=(0, s * tilt[0], -s * 12), pivot=[s * 1.5, 21.5, 3.0])
         x1 = s * (1.5 + hw)
-        plane(m, b, x0, x1, 21 - hh, 21.5, 3.1, Paint.field(hind_fn, noise=2), root_x=x0,
-              rotation=(0, 0, s * 10), pivot=[s * 1.5, 21, 3.1])
+        plane(m, b, x0, x1, 21 - hh, 21.5, 3.4, Paint.field(hind_fn, noise=2), root_x=x0,
+              rotation=(0, s * tilt[1], s * 10), pivot=[s * 1.5, 21, 3.4])
         if extra:
             extra(m, b, s)
     wing_anims(m, names, idle=idle, fly=fly)
@@ -292,7 +437,7 @@ def w_fairy():
     return insect("fairy", fore, hind, glow=True, fore=(12, 13), hind=(10, 10), fly=(30, 0.5, 8))
 
 
-def butterfly(ident, base, dark, spots=None, tails=False, glow=False, galaxy=False):
+def butterfly(ident, base, dark, spots=None, tails=False, glow=False, galaxy=False, extra=None, shape=(0.48, 0.45)):
     def colour(u, v, fore):
         if galaxy:
             sw = np.sin(u * 9 + np.sin(v * 7) * 2) * 0.5 + 0.5
@@ -326,7 +471,7 @@ def butterfly(ident, base, dark, spots=None, tails=False, glow=False, galaxy=Fal
             col = mix(col, "#f2d36b", eye)
             col = mix(col, "#5a3b2a", ((u - 0.5) ** 2 + (v - 0.4) ** 2) < 0.004)
         return rgba(col, alpha(inside))
-    return insect(ident, fore, hind, glow=glow, hind=(10, 12) if tails else (10, 9))
+    return insect(ident, fore, hind, glow=glow, hind=(10, 12) if tails else (10, 9), extra=extra)
 
 
 @model
@@ -336,24 +481,41 @@ def w_monarch():
 
 @model
 def w_morpho():
-    m = butterfly("morpho", "#2fa6ff", "#0b1e4a")
-    return m
+    def extra(m, b, s):                                  # an iridescent sheen layered over the blue
+        g = m.bone(f"glow_{'right' if s < 0 else 'left'}_sheen", [s * 1.5, 21, 2.6],
+                   parent=f"{'right' if s < 0 else 'left'}_wing")
+        sheen = Paint.field(lambda u, v: rgba(mix("#bff6ff", "#7a5cff", u), alpha(lobe(u, v, 0.5, 0.55, 0.36, 0.3)) * 0.35),
+                            noise=0)
+        plane(m, g, s * 1.5, s * 14.5, 21, 32, 2.85, sheen, root_x=s * 1.5, rotation=(0, s * 12, -s * 12),
+              pivot=[s * 1.5, 21.5, 3.0], thick=0.05)
+    return butterfly("morpho", "#2fa6ff", "#0b1e4a", extra=extra)
 
 
 @model
 def w_luna():
-    return butterfly("luna", "#bff2b0", "#6aa86a", tails=True)
+    def extra(m, b, s):                                  # long curling 3D tails
+        tail = Paint.grad("#d6f7c8", "#8fd08a", edge=0.1, noise=3)
+        pts = [[s * 6.5, 14.5, 3.5], [s * 7.4, 11.5, 3.9], [s * 7.6, 8.5, 4.5], [s * 7.0, 6.2, 5.2], [s * 6.2, 5.2, 5.6]]
+        for i, (p0, p1) in enumerate(zip(pts, pts[1:])):
+            seg(m, b, p0, p1, 1.2 - 0.2 * i, tail, depth=0.25)
+    return butterfly("luna", "#bff2b0", "#6aa86a", tails=True, extra=extra)
 
 
 @model
 def w_nebula():
-    return butterfly("nebula", "#3b1f8a", "#120a2e", glow=True, galaxy=True)
+    def extra(m, b, s):                                  # little stars drifting around the wings
+        rng = np.random.default_rng(5 if s > 0 else 6)
+        for _ in range(6):
+            x, y = s * rng.uniform(4, 14), rng.uniform(14, 32)
+            star4(m, b, [x, y, rng.uniform(4.0, 6.0)], rng.uniform(0.6, 1.1), Paint.solid("#fff6ff"))
+    m = butterfly("nebula", "#3b1f8a", "#120a2e", glow=True, galaxy=True, extra=extra)
+    return m
 
 
 # ---------------------------------------------------------------- membrane wings
 
 def membrane(ident, skin_top, skin_bottom, bone_col, edge_glow=None, spikes=False, veins_col=None, cloud=False,
-             crackle=None, tex=512):
+             crackle=None, tex=512, holes=False, scales=False, arm=1.1, pts_drop=0.0, extra=None):
     m = Model(ident, tex=tex, density=4)
     names = []
     for side, s in SIDES:
@@ -363,7 +525,7 @@ def membrane(ident, skin_top, skin_bottom, bone_col, edge_glow=None, spikes=Fals
         b = m.bones[-1]
         tipx = 15.0
         # finger tips along the bottom edge (distance out from the root, height)
-        pts = [(0.0, 21.0), (4.0, 15.0), (8.5, 12.5), (12.5, 15.5), (tipx, 29.0)]
+        pts = [(0.0, 21.0), (4.0, 15.0 - pts_drop), (8.5, 12.5 - pts_drop), (12.5, 15.5 - pts_drop), (tipx, 29.0)]
 
         def shape(u, v, pts=pts):
             x = u * tipx
@@ -389,6 +551,12 @@ def membrane(ident, skin_top, skin_bottom, bone_col, edge_glow=None, spikes=Fals
             if cloud:
                 n = np.sin(x * 0.9) * np.sin(y * 0.7) + np.sin(x * 0.37 + y * 0.53)
                 col = mix(col, "#cfd8e6", smooth(n, 0.4, 1.6) * 0.6)
+            if scales:
+                col = mix(col, "#000000", 0.25 * ((np.sin(x * 3.1 + np.floor(y * 1.6) * 1.6) > 0.6) & (y > bottom + 2)))
+            if holes:
+                rng = np.random.default_rng(3)
+                for hx, hy, hr in rng.uniform([3, 14, 0.5], [14, 24, 1.1], (6, 3)):
+                    inside = inside & (((x - hx) ** 2 + (y - hy) ** 2) > hr * hr)
             edge = (y - bottom) < 0.9
             if edge_glow is None:
                 col = mix(col, mix(skin_bottom, "#000000", 0.4), 0.7 * edge)
@@ -412,35 +580,81 @@ def membrane(ident, skin_top, skin_bottom, bone_col, edge_glow=None, spikes=Fals
         bonep = Paint.grad(bone_col, bone_col, edge=0.2, noise=5, shine=0.15)
         elbow = [s * 7.5, 25.8, 3.25]
         tip = [s * (2 + tipx), 29.0, 3.3]
-        seg(m, b, [s * 2, 22.8, 3.2], elbow, 1.1, bonep)
-        seg(m, b, elbow, tip, 0.9, bonep)
+        seg(m, b, [s * 2, 22.8, 3.2], elbow, arm, bonep, depth=arm * 1.1)
+        seg(m, b, elbow, tip, arm * 0.8, bonep, depth=arm * 0.9)
+        m.cube(b, [elbow[0] - arm * 0.7, elbow[1] - arm * 0.7, elbow[2] - arm * 0.7], [arm * 1.4] * 3, bonep)
         for fx, fy in pts[1:4]:
             seg(m, b, [s * 13.5, 28.2, 3.3], [s * (2 + fx), fy, 3.25], 0.5, bonep)
         if spikes:
             for px, py in ((s * 7.5, 26.6), (s * 11, 28.0), (s * (2 + tipx), 29.6)):
                 seg(m, b, [px, py, 3.3], [px + s * 0.6, py + 2.0, 3.3], 0.6, Paint.grad("#e8e0c8", "#b8ab88", edge=0.1, noise=3))
     wing_anims(m, names, idle=(5, 3.2, 20), fly=(30, 1.0, 6))
+    if extra:
+        idle_b = m.anims[f"animation.{ident}.idle"]["bones"]
+        for side, s in SIDES:
+            idle_b.update(extra(m, m.bones[[x["name"] for x in m.bones].index(f"{side}_wing")], s, side))
     return m
 
 
 @model
 def w_void():
-    return membrane("void", "#2a1745", "#120a20", "#3a2a55", edge_glow="#b45cff")
+    def extra(m, b, s, side):                            # shards of nothing orbiting under the wing
+        g = m.bone(f"glow_{side}_shards", [s * 9, 16, 4.5], parent=f"{side}_wing")
+        for j in range(4):
+            a = 2 * math.pi * j / 4
+            x, y = s * 9 + 3.2 * math.cos(a), 16 + 1.6 * math.sin(a)
+            m.cube(g, [x - 0.4, y - 0.8, 4.3], [0.8, 1.6, 0.8], Paint.grad("#e2b8ff", "#8a3cff", edge=0.0, noise=6),
+                   rotation=(0, 45, 20 * j), pivot=[x, y, 4.7])
+        return {f"glow_{side}_shards": {"rotation": spin(4.0, axis=2, turns=-s)}}
+    return membrane("void", "#2a1745", "#120a20", "#3a2a55", edge_glow="#b45cff", holes=True, extra=extra)
 
 
 @model
 def w_dragon():
-    return membrane("dragon", "#3f8a5a", "#1f4a33", "#5a6e4a", spikes=True, veins_col="#2d6b42")
+    def extra(m, b, s, side):                            # thumb claw and a spined ridge along the arm
+        horn = Paint.grad("#efe6cc", "#a89a74", edge=0.1, noise=3)
+        seg(m, b, [s * 15.2, 29.0, 3.3], [s * 16.6, 31.4, 3.0], 0.9, horn)
+        seg(m, b, [s * 16.6, 31.4, 3.0], [s * 16.2, 32.8, 2.6], 0.5, horn)
+        for t in (0.15, 0.35, 0.55):
+            x = s * (2 + t * 13)
+            y = 23 + t * 6.5
+            seg(m, b, [x, y + 0.4, 3.3], [x - s * 0.4, y + 1.8, 3.2], 0.55, horn)
+        return {}
+    return membrane("dragon", "#3f8a5a", "#1f4a33", "#5a6e4a", spikes=True, veins_col="#2d6b42", arm=1.6,
+                    scales=True, extra=extra)
 
 
 @model
 def w_demon():
-    return membrane("demon", "#a3121f", "#4a0610", "#3a0a0e", edge_glow="#ff7a1a")
+    def extra(m, b, s, side):                            # hooked claws on every finger and a horn at the wrist
+        claw = Paint.grad("#2a0a0e", "#0e0306", edge=0.1, noise=3, shine=0.2)
+        for fx, fy in ((4.0, 13.5), (8.5, 10.5), (12.5, 13.5)):
+            x, y = s * (2 + fx), fy
+            seg(m, b, [x, y + 0.6, 3.25], [x + s * 0.3, y - 1.4, 3.25], 0.5, claw)
+            seg(m, b, [x + s * 0.3, y - 1.4, 3.25], [x - s * 0.5, y - 2.2, 3.25], 0.35, claw)
+        seg(m, b, [s * 16.4, 29.4, 3.3], [s * 17.6, 32.2, 3.3], 0.8, claw)
+        return {}
+    return membrane("demon", "#a3121f", "#4a0610", "#3a0a0e", edge_glow="#ff7a1a", pts_drop=2.0, extra=extra)
 
 
 @model
 def w_storm():
-    return membrane("storm", "#5a6a82", "#2c3648", "#47546a", cloud=True, crackle="#fff27a")
+    def extra(m, b, s, side):                            # puffy thunderclouds on top, lightning hanging below
+        cloud = Paint.grad("#cfd6e2", "#8a96a8", edge=0.1, noise=4)
+        for j, (t, r) in enumerate(((0.1, 1.6), (0.3, 2.1), (0.5, 1.8), (0.7, 2.3), (0.92, 1.7))):
+            x = s * (2 + t * 14)
+            y = 24.5 + t * 6.0
+            m.cube(b, [x - r, y - r * 0.7, 3.4 - r * 0.5], [2 * r, 1.4 * r, r], cloud)
+        g = m.bone(f"glow_{side}_bolts", [s * 8, 14, 3.4], parent=f"{side}_wing")
+        bolt = Paint.solid("#fff6a0")
+        for x0, ln in ((6.0, 4), (10.5, 5), (14.5, 3.5)):
+            p = [s * (2 + x0), 15.0 if x0 != 10.5 else 12.8, 3.2]
+            for j in range(3):
+                q = [p[0] + s * (0.8 if j % 2 == 0 else -0.8), p[1] - ln / 3, 3.2]
+                seg(m, g, p, q, 0.35, bolt)
+                p = q
+        return {}
+    return membrane("storm", "#5a6a82", "#2c3648", "#47546a", cloud=True, crackle="#fff27a", extra=extra)
 
 
 # ---------------------------------------------------------------- other wings
@@ -1150,4 +1364,146 @@ def w_mech():
     wing_anims(m, names, idle=(3, 3.0, 18), fly=(20, 0.9, 6))
     m.anims["animation.mech.idle"]["bones"].update(idle_extra)
     m.anims["animation.mech.fly"]["bones"].update(fly_extra)
+    return m
+
+
+# ---------------------------------------------------------------- newer wings
+
+def gear(m, bone, c, r, teeth, paint, hub):
+    """A flat cog: a ring of teeth with spokes, facing backwards."""
+    x, y, z = c
+    for j in range(teeth):
+        a = 360 * j / teeth
+        m.cube(bone, [x - 0.45, y + r - 0.2, z - 0.25], [0.9, 1.0, 0.5], paint, rotation=(0, 0, a), pivot=[x, y, z])
+        m.cube(bone, [x - r * 0.35, y + r * 0.62, z - 0.2], [r * 0.7, 0.6, 0.4], paint, rotation=(0, 0, a + 180 / teeth),
+               pivot=[x, y, z])
+    for a in (0, 60, 120):
+        m.cube(bone, [x - 0.25, y - r * 0.8, z - 0.15], [0.5, r * 1.6, 0.3], paint, rotation=(0, 0, a), pivot=[x, y, z])
+    m.cube(bone, [x - 0.6, y - 0.6, z - 0.35], [1.2, 1.2, 0.7], hub)
+
+
+@model
+def w_clockwork():
+    m = Model("clockwork", tex=1024, density=4)
+    names, idle_x, fly_x = [], {}, {}
+    brass = Paint.grad("#f0c96a", "#a87a2a", edge=0.2, noise=4, shine=0.3)
+    copper = Paint.grad("#e08a52", "#8a4a26", edge=0.2, noise=4, shine=0.2)
+    steel = Paint.grad("#9aa2ac", "#5a616b", edge=0.2, noise=3, shine=0.25)
+
+    def plate(u, v):
+        x = np.abs(u - 0.5) * 2
+        col = mix("#d88a4e", "#7a3e1e", v)
+        col = mix(col, "#f2c070", 0.7 * (x > 0.8))
+        rivet = ((np.abs(u - 0.5) < 0.12) & (np.abs((v * 4) % 1 - 0.5) < 0.12))
+        col = mix(col, "#f6dc90", rivet)
+        return rgba(col, alpha(v < 1 - 0.3 * x))
+    plate_p = Paint.field(plate, noise=3)
+    for side, s in SIDES:
+        bone = f"{side}_wing"
+        w = m.bone(bone, [s * 2, 22.5, 2.6])
+        names.append((bone, s, 0.0))
+        seg(m, w, [s * 2.5, 23, 3.2], [s * 7.5, 26.5, 3.2], 1.4, brass)
+        seg(m, w, [s * 7.5, 26.5, 3.2], [s * 13, 29.5, 3.2], 1.1, brass)
+        for j, (c, r, n, turns) in enumerate((([s * 4.0, 23.6, 4.2], 2.2, 10, 1), ([s * 7.5, 26.5, 4.4], 1.6, 8, -2),
+                                              ([s * 10.6, 28.4, 4.2], 1.3, 7, 3))):
+            gb = m.bone(f"{side}_gear{j}", c, parent=bone)
+            gear(m, gb, c, r, n, brass if j != 1 else steel, copper)
+            idle_x[f"{side}_gear{j}"] = {"rotation": spin(6.0, axis=2, turns=turns)}
+        for i in range(7):
+            t = i / 6
+            hx, hy = s * (3.5 + t * 9.0), 23.6 + t * 5.6
+            length = 8 + t * 6
+            pb = m.bone(f"{side}_plate{i}", [hx, hy, 3.4], parent=bone)
+            m.cube(pb, [hx - 1.1, hy - length, 3.2 + 0.1 * i], [2.2, length, 0.35], plate_p,
+                   rotation=(0, s * 10 * t, -s * (4 + i * 6)), pivot=[hx, hy, 3.4])
+            fly_x[f"{side}_plate{i}"] = {"rotation": wave(-s * 4, 0.9, axis=2, offset=s * i * 2.0)}
+    wing_anims(m, names, idle=(3, 6.0, 18), fly=(22, 0.9, 6))
+    m.anims["animation.clockwork.idle"]["bones"].update(idle_x)
+    m.anims["animation.clockwork.fly"]["bones"].update(fly_x)
+    return m
+
+
+@model
+def w_origami():
+    """Folded paper: each panel is two flaps meeting at a crease, so the wing has real folds."""
+    m = Model("origami", tex=512, density=4)
+    names = []
+    # each flap is a paper triangle: full width at the crease, tapering to the tip
+    paper = lambda c1, c2, fold: Paint.field(lambda u, v: rgba(mix(mix(c1, c2, v), "#ffffff", 0.3 * (np.abs(u - 0.5) < 0.03)),
+                                                               alpha((u if fold > 0 else 1 - u) < 1.05 - v)), noise=2)
+    cols = [("#fdfbf4", "#e9e2d0"), ("#f7d2dc", "#e8a8bb"), ("#fdfbf4", "#e9e2d0"), ("#cfe4f7", "#9cc2e6"),
+            ("#fdfbf4", "#e9e2d0")]
+    for side, s in SIDES:
+        bone = f"{side}_wing"
+        w = m.bone(bone, [s * 2, 22.5, 2.6])
+        names.append((bone, s, 0.0))
+        for i, (c1, c2) in enumerate(cols):
+            t = i / 4
+            hx, hy = s * (2.5 + t * 8.0), 23.0 + t * 4.0
+            length = 9 + t * 5
+            ang = -s * (6 + i * 9)
+            for fold in (-1, 1):                         # the two flaps of each fold
+                m.cube(w, [hx - (2.2 if fold < 0 else 0), hy - length, 3.2 + 0.3 * i], [2.2, length, 0.12],
+                       paper(c1, c2, fold), rotation=(0, fold * 40, ang), pivot=[hx, hy, 3.3 + 0.3 * i],
+                       faces=("north", "south"))
+    wing_anims(m, names, idle=(3, 3.0, 20), fly=(28, 0.8, 6))
+    return m
+
+
+@model
+def w_prism():
+    """Glass blades, each one a colour of the rainbow, with a light core running through them."""
+    m = Model("prism", tex=512, density=4)
+    names = []
+    hues = ["#ff4d6d", "#ff9a3c", "#ffe14a", "#5cff8a", "#4ad8ff", "#5a7bff", "#b45cff"]
+    frame = Paint.grad("#f4f6fa", "#b8c0cc", edge=0.15, noise=2, shine=0.4)
+    for side, s in SIDES:
+        bone = f"{side}_wing"
+        w = m.bone(bone, [s * 2, 22.5, 2.6])
+        names.append((bone, s, 0.0))
+        g = m.bone(f"glow_{side}_glass", [s * 2, 22.5, 2.6], parent=bone)
+        seg(m, w, [s * 2.5, 23, 3.2], [s * 13.5, 29.5, 3.2], 1.0, frame)
+        for i, h in enumerate(hues):
+            t = i / 6
+            hx, hy = s * (3.0 + t * 9.5), 23.4 + t * 5.6
+            length = 9 + t * 7
+            rot = (0, s * 14 * t, -s * (2 + i * 7))
+            glass = Paint.field(lambda u, v, h=h: rgba(mix(mix("#ffffff", h, 0.35 + 0.5 * v), "#ffffff",
+                                                           0.7 * (np.abs(u - 0.5) < 0.07)),
+                                                       alpha(v < 1 - 0.35 * np.abs(u - 0.5) * 2) * 0.7), noise=0)
+            m.cube(g, [hx - 1.0, hy - length, 3.4 + 0.12 * i], [2.0, length, 0.5], glass, rotation=rot,
+                   pivot=[hx, hy, 3.5])
+            m.cube(w, [hx - 0.5, hy - 0.5, 3.1 + 0.12 * i], [1.0, 1.0, 1.0], frame)
+    wing_anims(m, names, idle=(3, 3.0, 18), fly=(24, 0.9, 6))
+    return m
+
+
+@model
+def w_biolume():
+    """Deep-sea fins: dark see-through membranes with glowing spots and frilled glowing edges that ripple."""
+    m = Model("biolume", tex=512, density=4)
+    names, idle_x = [], {}
+    for side, s in SIDES:
+        bone = f"{side}_wing"
+        w = m.bone(bone, [s * 2, 22, 2.6])
+        names.append((bone, s, 0.0))
+        g = m.bone(f"glow_{side}_fin", [s * 2, 22, 2.6], parent=bone)
+        for j in range(3):                                # three fin lobes, each rippling a little out of step
+            lb = m.bone(f"glow_{side}_lobe{j}", [s * 2, 22 - j * 2.5, 3.0 + 0.3 * j], parent=f"glow_{side}_fin")
+            ln = 13 - j * 3
+            y0 = 22 - j * 2.5
+
+            def fin(u, v, j=j):
+                inside = ((u - 0.0) ** 2 / 1.0 + (v - 0.5) ** 2 / 0.25) < 1
+                spots = (np.sin(u * 22 + j) * np.sin(v * 17) > 0.75)
+                edge = ((u ** 2 + (v - 0.5) ** 2 / 0.25) > 0.75)
+                col = mix("#0a1a3a", "#123a6a", u)
+                col = mix(col, "#5affe8", spots | edge)
+                a = np.where(spots | edge, 255, 120) * inside
+                return rgba(col, a)
+            plane(m, lb, s * 2, s * (2 + ln), y0 - 3, y0 + 3, 3.0 + 0.3 * j, Paint.field(fin, noise=0), root_x=s * 2,
+                  rotation=(0, s * 10, -s * (20 - j * 22)), pivot=[s * 2, y0, 3.0 + 0.3 * j])
+            idle_x[f"glow_{side}_lobe{j}"] = {"rotation": wave(6, 2.4, phase=j * 0.9, axis=0)}
+    wing_anims(m, names, idle=(4, 2.4, 20), fly=(24, 0.9, 6))
+    m.anims["animation.biolume.idle"]["bones"].update(idle_x)
     return m
