@@ -4,6 +4,10 @@
   "package": "com.nightshade.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "LoadingScreenSkinMixin",
+    "TabBarStyleMixin",
+    "LevelLoadingSkinMixin",
+    "EditBoxStyleMixin",
     "ClientLevelTickMixin",
     "ParticleMixin",
     "CameraMixin",
@@ -24,6 +28,7 @@
     "PlayerEntityRendererMixin",
     "WorldMixin",
     "accessor.ChatHudAccess",
+    "accessor.CreateWorldScreenAccess",
     "accessor.KeyBindingAccessor",
     "accessor.MinecraftClientAccessor",
     "accessor.MinecraftClientSessionAccessor",

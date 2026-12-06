@@ -247,7 +247,7 @@ public final class SetupWizardScreen extends NsMenuScreen {
       int n = choices.length;
       int gap = 10;
       int cw = (x2 - x1 - gap * (n - 1)) / n;
-      int ch = Math.min(bottom - top, 150);
+      int ch = Math.min(bottom - top, 130);
       boolean compact = ch < 140;
       int titleY = compact ? 9 : 22;
       int lineY = compact ? 25 : 42;
@@ -264,15 +264,8 @@ public final class SetupWizardScreen extends NsMenuScreen {
 
          RenderUtil.roundedRect(ctx, x, top, x + cw, top + ch, 8, sel ? ColorUtil.withAlpha(Theme.accent(), 69) : (hov ? 822083583 : 570425344));
          RenderUtil.roundedOutline(ctx, x, top, x + cw, top + ch, 8, sel ? Theme.accentLight() : (hov ? ColorUtil.withAlpha(Theme.accent(), 144) : 486539263));
-         ctx.pose().pushMatrix();
-         ctx.pose().translate(x + cw / 2.0F, top + titleY);
-         ctx.pose().scale(1.5F, 1.5F);
-         Fonts.drawCentered(ctx, choices[i].title(), 0, 0, sel ? -1 : -1906960, false);
-         ctx.pose().popMatrix();
-         RenderUtil.roundedRect(
-            ctx, x + cw / 2 - 12, top + lineY, x + cw / 2 + 12, top + lineY + 2, 1, sel ? Theme.accentLight() : ColorUtil.withAlpha(Theme.accent(), 112)
-         );
-         int room = ch - descY - 4 - (choices == PERFORMANCE && i == 1 ? 20 : 0);
+         int badge = choices == PERFORMANCE && i == 1 ? 20 : 0;
+         int room = ch - descY - 4 - badge;
          float ds = 1.0F;
          List<FormattedCharSequence> lines = this.font.split(Fonts.text(choices[i].description()), cw - 16);
          if (lines.size() * (Fonts.height() + 2) > room) {
@@ -281,8 +274,20 @@ public final class SetupWizardScreen extends NsMenuScreen {
          }
 
          int maxLines = Math.max(1, (int)(room / ((Fonts.height() + 2) * ds)));
+         // centre title, rule and description in the card instead of leaving the bottom half empty
+         int block = descY - titleY + Math.round(Math.min(lines.size(), maxLines) * (Fonts.height() + 2) * ds);
+         int shift = Math.max(0, (ch - badge - block) / 2 - titleY);
+         int cTop = top + shift;
          ctx.pose().pushMatrix();
-         ctx.pose().translate(x + cw / 2.0F, top + descY);
+         ctx.pose().translate(x + cw / 2.0F, cTop + titleY);
+         ctx.pose().scale(1.5F, 1.5F);
+         Fonts.drawCentered(ctx, choices[i].title(), 0, 0, sel ? -1 : -1906960, false);
+         ctx.pose().popMatrix();
+         RenderUtil.roundedRect(
+            ctx, x + cw / 2 - 12, cTop + lineY, x + cw / 2 + 12, cTop + lineY + 2, 1, sel ? Theme.accentLight() : ColorUtil.withAlpha(Theme.accent(), 112)
+         );
+         ctx.pose().pushMatrix();
+         ctx.pose().translate(x + cw / 2.0F, cTop + descY);
          ctx.pose().scale(ds, ds);
          int ly = 0;
 

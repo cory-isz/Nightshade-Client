@@ -7,11 +7,18 @@ import com.nightshade.render.Animation;
 import com.nightshade.render.ColorUtil;
 import com.nightshade.render.Fonts;
 import com.nightshade.render.Fx;
+import com.nightshade.render.PixelIcons;
 import com.nightshade.render.RenderUtil;
 import com.nightshade.render.Theme;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.item.ItemStack;
+import com.nightshade.module.ModuleCategory;
+import org.jetbrains.annotations.Nullable;
 
+/** One square module tile: icon, name, keybind chip and an Enabled/Disabled bar. */
 public final class ModuleCard {
+   public static final int ON = -11942542;
+   public static final int OFF = -2271426;
    private String matchHint;
    private final Module module;
    private final Animation hover = new Animation(16.0F, 0.0F);
@@ -21,9 +28,6 @@ public final class ModuleCard {
    private int y;
    private int w;
    private int h;
-   private final Animation bindHover = new Animation(16.0F, 0.0F);
-   private final Animation gearHover = new Animation(16.0F, 0.0F);
-   private static final String GEAR = "Settings ›";
 
    public static boolean isFavourite(Module module) {
       return NightshadeClient.client().config().hasFlag("fav:" + module.getId());
@@ -40,19 +44,24 @@ public final class ModuleCard {
       config.saveDirty();
    }
 
+   public ModuleCard(Module module) {
+      this.module = module;
+      this.toggle = new Animation(16.0F, module.isEnabled() ? 1.0F : 0.0F);
+   }
+
    public void setMatchHint(String hint) {
       this.matchHint = hint;
    }
 
-   private int starX() {
-      return this.switchX() - 16;
+   public void setSearchMode(boolean searchMode) {
+      this.searchMode = searchMode;
    }
 
-   private int starY() {
-      return this.y + 9;
+   public Module module() {
+      return this.module;
    }
 
-   private static void star(GuiGraphics ctx, int x, int y, int color, boolean filled) {
+   static void star(GuiGraphics ctx, int x, int y, int color, boolean filled) {
       int[][] rows = new int[][]{{3, 3}, {3, 3}, {0, 6}, {1, 5}, {1, 5}, {0, 2, 4, 6}, {0, 1, 5, 6}};
 
       for (int r = 0; r < rows.length; r++) {
@@ -69,25 +78,57 @@ public final class ModuleCard {
       }
    }
 
-   public ModuleCard(Module module) {
-      this.module = module;
-      this.toggle = new Animation(16.0F, module.isEnabled() ? 1.0F : 0.0F);
+   /** Tile background shared with folder tiles. */
+   static void tileBackground(GuiGraphics ctx, int x, int y, int w, int h, float hp, float glow) {
+      int accent = Theme.accent();
+      if (hp > 0.01F) {
+         Fx.glowRect(ctx, x - 10, y - 8, x + w + 10, y + h + 8, ColorUtil.withAlpha(accent, Math.round(40.0F * hp)));
+      }
+
+      RenderUtil.roundedRect(ctx, x, y, x + w, y + h, 6, ColorUtil.lerp(ColorUtil.withAlpha(Theme.BACKGROUND, 200), ColorUtil.withAlpha(Theme.PANEL_HOVER, 236), hp));
+      if (glow > 0.01F) {
+         Fx.verticalGradient(ctx, x + 2, y + 2, x + w - 2, y + h / 2, ColorUtil.withAlpha(accent, Math.round(46.0F * glow)), 0);
+      }
+
+      ctx.fill(x + 6, y + 1, x + w - 6, y + 2, ColorUtil.withAlpha(16777215, 14 + Math.round(22.0F * hp)));
+      RenderUtil.roundedOutline(ctx, x, y, x + w, y + h, 6, ColorUtil.lerp(486539263, ColorUtil.withAlpha(accent, 150), Math.max(hp * 0.7F, glow * 0.45F)));
    }
 
-   public void setSearchMode(boolean searchMode) {
-      this.searchMode = searchMode;
+   /** The item icon, drawn 1.5x and lifted slightly on hover. */
+   static void icon(GuiGraphics ctx, @Nullable ItemStack stack, ModuleCategory fallback, int cx, int top, float hp) {
+      if (stack == null) {
+         ctx.pose().pushMatrix();
+         ctx.pose().translate(cx - 10.5F, top + 2 - Math.round(hp * 2.0F));
+         ctx.pose().scale(3.0F, 3.0F);
+         PixelIcons.category(ctx, fallback, 0, 0, Theme.accentLight());
+         ctx.pose().popMatrix();
+         return;
+      }
+
+      ctx.pose().pushMatrix();
+      ctx.pose().translate(cx - 12, top - Math.round(hp * 2.0F));
+      ctx.pose().scale(1.5F, 1.5F);
+      ctx.renderItem(stack, 0, 0);
+      ctx.pose().popMatrix();
    }
 
-   public Module module() {
-      return this.module;
+   /** The full-width bar at the bottom of a tile. */
+   static void bar(GuiGraphics ctx, int x1, int y1, int x2, int y2, int color, String label, boolean hovered) {
+      RenderUtil.roundedRect(ctx, x1, y1, x2, y2, 3, ColorUtil.withAlpha(color, hovered ? 230 : 190));
+      ctx.fill(x1 + 3, y1, x2 - 3, y1 + 1, ColorUtil.withAlpha(16777215, 40));
+      Fonts.drawCentered(ctx, label, (x1 + x2) / 2, y1 + (y2 - y1 - Fonts.height()) / 2 + 1, -1, false);
    }
 
-   private int switchX() {
-      return this.x + this.w - 22 - 8;
+   private int barY() {
+      return this.y + this.h - 18;
    }
 
-   private int switchY() {
-      return this.y + 8;
+   private int gearX() {
+      return this.x + this.w - 14;
+   }
+
+   private int chipY() {
+      return this.y + 43;
    }
 
    private String bindLabel(boolean binding) {
@@ -99,128 +140,76 @@ public final class ModuleCard {
       }
    }
 
-   private int bindX() {
-      return this.x + 8;
+   private int chipW(boolean binding) {
+      return Fonts.width(this.bindLabel(binding)) + 8;
    }
 
-   private int bottomY() {
-      return this.y + this.h - 16;
+   private int chipX(boolean binding) {
+      return this.x + (this.w - this.chipW(binding)) / 2;
    }
 
-   private int gearX() {
-      return this.x + this.w - 8 - Fonts.width("Settings ›") - 6;
-   }
-
-   private int bindW(boolean binding) {
-      return Fonts.width(this.bindLabel(binding)) + 10;
-   }
-
-   public void render(
-      GuiGraphics ctx,
-      int x,
-      int y,
-      int w,
-      int h,
-      int mouseX,
-      int mouseY,
-      boolean binding,
-      boolean showDescription,
-      boolean showSubCategory,
-      boolean interactive
-   ) {
+   public void render(GuiGraphics ctx, int x, int y, int w, int h, int mouseX, int mouseY, boolean binding, boolean interactive) {
       this.x = x;
       this.y = y;
       this.w = w;
       this.h = h;
       boolean hovered = interactive && RenderUtil.isHovered(mouseX, mouseY, x, y, x + w, y + h);
       float hp = this.hover.setTarget(hovered ? 1.0F : 0.0F).update();
-      boolean suspended = NightshadeClient.client().modules().isSuspended(this.module);
-      int accent = Theme.accent();
       float on = this.toggle.setTarget(this.module.isEnabled() ? 1.0F : 0.0F).update();
-      if (hp > 0.01F) {
-         Fx.glowRect(ctx, x - 14, y - 10, x + w + 14, y + h + 10, ColorUtil.withAlpha(accent, Math.round(48.0F * hp)));
-      }
-
-      RenderUtil.roundedRect(
-         ctx, x, y, x + w, y + h, 6, ColorUtil.lerp(ColorUtil.withAlpha(Theme.BACKGROUND, 180), ColorUtil.withAlpha(Theme.PANEL_HOVER, 224), hp)
-      );
-      if (on > 0.01F) {
-         RenderUtil.horizontalGradient(ctx, x + 2, y + 2, x + w / 2, y + h - 2, ColorUtil.withAlpha(accent, Math.round(52.0F * on)), 0);
-         RenderUtil.roundedRect(ctx, x, y + 6, x + 2, y + h - 6, 1, ColorUtil.withAlpha(accent, Math.round(255.0F * on)));
-      }
-
-      ctx.fill(x + 6, y + 1, x + w - 6, y + 2, ColorUtil.withAlpha(16777215, 16 + Math.round(20.0F * hp)));
-      RenderUtil.roundedOutline(ctx, x, y, x + w, y + h, 6, ColorUtil.lerp(486539263, ColorUtil.withAlpha(accent, 144), Math.max(hp * 0.6F, on * 0.5F)));
-      int tx = x + 8;
+      boolean suspended = NightshadeClient.client().modules().isSuspended(this.module);
+      tileBackground(ctx, x, y, w, h, hp, on);
       boolean favourite = isFavourite(this.module);
-      int nameMax = this.starX() - tx - 4;
-      Fonts.draw(ctx, Fonts.trim(this.module.getName(), nameMax), tx, y + 7, this.module.isEnabled() ? -1 : -1906960, false);
-      String sub;
-      int subColor;
+      if (favourite || hp > 0.01F) {
+         boolean starHover = interactive && RenderUtil.isHovered(mouseX, mouseY, x + 3, y + 3, x + 15, y + 15);
+         star(ctx, x + 6, y + 6, favourite ? -14249 : ColorUtil.withAlpha(starHover ? -1 : Theme.TEXT_DIM, Math.round(255.0F * Math.max(hp, 0.2F))), favourite || starHover);
+      }
+
+      if (hp > 0.01F || binding) {
+         boolean gearHover = interactive && RenderUtil.isHovered(mouseX, mouseY, this.gearX() - 3, y + 3, x + w - 2, y + 17);
+         int gc = ColorUtil.withAlpha(gearHover ? -1 : Theme.TEXT_MUTED, Math.round(255.0F * hp));
+         PixelIcons.menu(ctx, PixelIcons.MENU_SETTINGS, this.gearX(), y + 5, 1, gc, ColorUtil.withAlpha(Theme.accentLight(), Math.round(255.0F * hp)));
+      }
+
+      icon(ctx, ModuleIcons.of(this.module), this.module.getCategory(), x + w / 2, y + 7, hp);
+      Fonts.drawCentered(ctx, Fonts.trim(this.module.getName(), w - 8), x + w / 2, y + 32, this.module.isEnabled() ? -1 : -1906960, false);
+      String sub = null;
+      int subColor = Theme.TEXT_DIM;
       if (suspended) {
-         sub = "Suspended (category off)";
+         sub = "Category off";
          subColor = -14249;
       } else if (this.matchHint != null) {
-         sub = "Setting: " + this.matchHint;
+         sub = this.matchHint;
          subColor = Theme.accentLight();
-      } else if (showSubCategory) {
+      } else if (this.searchMode) {
          sub = this.module.getCategory().displayName();
          subColor = Theme.accentLight();
+      }
+
+      if (sub != null && !hovered && !binding) {
+         Fonts.drawCentered(ctx, Fonts.trim(sub, w - 8), x + w / 2, this.chipY() + 2, subColor, false);
       } else {
-         sub = this.module.isToggleable() ? (this.module.isEnabled() ? "On" : "Off") : "Action";
-         subColor = this.module.isEnabled() ? Theme.accentLight() : Theme.TEXT_DIM;
+         boolean bound = !this.module.getKeybind().displayName().equalsIgnoreCase("None");
+         if (bound || binding || hp > 0.01F) {
+            int cx = this.chipX(binding);
+            int cw = this.chipW(binding);
+            boolean chipHover = interactive && RenderUtil.isHovered(mouseX, mouseY, cx, this.chipY(), cx + cw, this.chipY() + 11);
+            boolean conflict = !binding && !NightshadeClient.client().keybinds().getConflicts(this.module).isEmpty();
+            float a = bound || binding ? 1.0F : hp;
+            RenderUtil.roundedRect(
+               ctx, cx, this.chipY(), cx + cw, this.chipY() + 11, 3,
+               binding ? ColorUtil.withAlpha(Theme.accent(), 160) : ColorUtil.withAlpha(chipHover ? Theme.accent() : 16777215, Math.round((chipHover ? 110 : 26) * a))
+            );
+            int tc = binding ? -1 : (conflict ? -14249 : (bound ? -1906960 : Theme.TEXT_DIM));
+            Fonts.draw(ctx, this.bindLabel(binding), cx + 4, this.chipY() + 2, ColorUtil.withAlpha(tc, Math.round(255.0F * a)), false);
+         }
       }
 
-      Fonts.draw(ctx, Fonts.trim(sub, nameMax), tx, y + 17, subColor, false);
-      boolean starHover = interactive && RenderUtil.isHovered(mouseX, mouseY, this.starX() - 2, this.starY() - 2, this.starX() + 9, this.starY() + 9);
-      if (favourite || hp > 0.01F) {
-         int starColor = favourite ? -14249 : ColorUtil.withAlpha(starHover ? -1 : Theme.TEXT_DIM, Math.round(255.0F * Math.max(hp, 0.2F)));
-         star(ctx, this.starX(), this.starY(), starColor, favourite || starHover);
-      }
-
+      boolean barHover = interactive && RenderUtil.isHovered(mouseX, mouseY, x + 5, this.barY(), x + w - 5, this.barY() + 13);
       if (this.module.isToggleable()) {
-         boolean switchHover = interactive && RenderUtil.isHovered(mouseX, mouseY, this.switchX(), this.switchY(), this.switchX() + 22, this.switchY() + 11);
-         GuiDraw.toggle(ctx, this.switchX(), this.switchY(), on, switchHover);
+         bar(ctx, x + 5, this.barY(), x + w - 5, this.barY() + 13, ColorUtil.lerp(OFF, ON, on), this.module.isEnabled() ? "ENABLED" : "DISABLED", barHover);
       } else {
-         String label = "Open";
-         int pw = Fonts.width(label) + 12;
-         int px = x + w - 8 - pw;
-         boolean oh = interactive && RenderUtil.isHovered(mouseX, mouseY, px, y + 6, px + pw, y + 20);
-         RenderUtil.roundedRect(ctx, px, y + 6, px + pw, y + 20, 4, oh ? Theme.accentLight() : accent);
-         Fonts.draw(ctx, label, px + 6, y + 9, -1, false);
+         bar(ctx, x + 5, this.barY(), x + w - 5, this.barY() + 13, Theme.accent(), "OPEN", barHover);
       }
-
-      if (showDescription && y + 30 + Fonts.height() < this.bottomY() - 1) {
-         Fonts.draw(ctx, Fonts.trim(this.module.getDescription(), w - 16), x + 8, y + 30, Theme.TEXT_MUTED, false);
-      }
-
-      String bind = this.bindLabel(binding);
-      boolean conflict = !binding && !NightshadeClient.client().keybinds().getConflicts(this.module).isEmpty();
-      boolean bound = !this.module.getKeybind().displayName().equalsIgnoreCase("None");
-      int bw = this.bindW(binding);
-      float bhp = this.bindHover
-         .setTarget(interactive && RenderUtil.isHovered(mouseX, mouseY, this.bindX(), this.bottomY(), this.bindX() + bw, this.bottomY() + 11) ? 1.0F : 0.0F)
-         .update();
-      if (bound || binding || bhp > 0.01F) {
-         RenderUtil.roundedRect(
-            ctx,
-            this.bindX(),
-            this.bottomY(),
-            this.bindX() + bw,
-            this.bottomY() + 11,
-            3,
-            binding ? ColorUtil.withAlpha(accent, 144) : ColorUtil.lerp(822083583, ColorUtil.withAlpha(accent, 112), bhp)
-         );
-      }
-
-      int bindColor = binding ? -1 : (conflict ? -14249 : (bound ? -1906960 : ColorUtil.lerp(Theme.TEXT_DIM, -1906960, bhp)));
-      Fonts.draw(ctx, bind, this.bindX() + 5, this.bottomY() + 2, bindColor, false);
-      float ghp = this.gearHover
-         .setTarget(interactive && RenderUtil.isHovered(mouseX, mouseY, this.gearX(), this.bottomY(), x + w - 6, this.bottomY() + 11) ? 1.0F : 0.0F)
-         .update();
-      Fonts.draw(
-         ctx, "Settings ›", this.gearX() + 3 + Math.round(ghp * 2.0F), this.bottomY() + 2, ColorUtil.lerp(Theme.TEXT_DIM, Theme.accentLight(), ghp), false
-      );
    }
 
    public boolean isHovered(double mouseX, double mouseY) {
@@ -230,11 +219,14 @@ public final class ModuleCard {
    public String tooltip(double mouseX, double mouseY) {
       if (!this.isHovered(mouseX, mouseY)) {
          return null;
-      } else if (!NightshadeClient.client().keybinds().getConflicts(this.module).isEmpty()
-         && RenderUtil.isHovered(mouseX, mouseY, this.bindX(), this.bottomY(), this.bindX() + this.bindW(false), this.bottomY() + 11)) {
-         return "Also bound to: " + NightshadeClient.client().keybinds().getConflicts(this.module).get(0).getName();
+      } else if (RenderUtil.isHovered(mouseX, mouseY, this.chipX(false), this.chipY(), this.chipX(false) + this.chipW(false), this.chipY() + 11)) {
+         return !NightshadeClient.client().keybinds().getConflicts(this.module).isEmpty()
+            ? "Also bound to: " + NightshadeClient.client().keybinds().getConflicts(this.module).get(0).getName()
+            : "Click to set a key";
+      } else if (RenderUtil.isHovered(mouseX, mouseY, this.gearX() - 3, this.y + 3, this.x + this.w - 2, this.y + 17)) {
+         return "Settings";
       } else {
-         return RenderUtil.isHovered(mouseX, mouseY, this.x, this.y + 26, this.x + this.w, this.bottomY()) ? this.module.getDescription() : null;
+         return RenderUtil.isHovered(mouseX, mouseY, this.x, this.y + 18, this.x + this.w, this.chipY()) ? this.module.getDescription() : null;
       }
    }
 
@@ -245,14 +237,16 @@ public final class ModuleCard {
          return ModuleCard.Action.OPEN_SETTINGS;
       } else if (button != 0) {
          return ModuleCard.Action.NONE;
-      } else if (RenderUtil.isHovered(mouseX, mouseY, this.starX() - 3, this.starY() - 3, this.starX() + 10, this.starY() + 10)) {
+      } else if (RenderUtil.isHovered(mouseX, mouseY, this.x + 3, this.y + 3, this.x + 15, this.y + 15)) {
          return ModuleCard.Action.FAVOURITE;
-      } else if (RenderUtil.isHovered(mouseX, mouseY, this.bindX(), this.bottomY() - 1, this.bindX() + this.bindW(false), this.bottomY() + 12)) {
+      } else if (RenderUtil.isHovered(mouseX, mouseY, this.gearX() - 3, this.y + 3, this.x + this.w - 2, this.y + 17)) {
+         return ModuleCard.Action.OPEN_SETTINGS;
+      } else if (RenderUtil.isHovered(mouseX, mouseY, this.chipX(false), this.chipY() - 1, this.chipX(false) + this.chipW(false), this.chipY() + 12)) {
          return ModuleCard.Action.BIND;
       } else {
-         return RenderUtil.isHovered(mouseX, mouseY, this.gearX(), this.bottomY() - 1, this.x + this.w - 6, this.bottomY() + 12)
-            ? ModuleCard.Action.OPEN_SETTINGS
-            : ModuleCard.Action.TOGGLE;
+         return RenderUtil.isHovered(mouseX, mouseY, this.x + 5, this.barY() - 1, this.x + this.w - 5, this.barY() + 14) || !this.module.isToggleable()
+            ? ModuleCard.Action.TOGGLE
+            : ModuleCard.Action.OPEN_SETTINGS;
       }
    }
 

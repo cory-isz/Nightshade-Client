@@ -299,6 +299,8 @@ public final class CosmeticLayer extends RenderLayer<PlayerRenderState, PlayerMo
       float spin = 0.0F;
       float recoil = 0.0F;
       float trail = 0.0F;
+      float move = 0.0F;
+      float vy = 0.0F;
       if (!preview) {
          PetMood.update();
          sleep = PetMood.sleep();
@@ -306,23 +308,31 @@ public final class CosmeticLayer extends RenderLayer<PlayerRenderState, PlayerMo
          spin = PetMood.hurtSpin();
          recoil = PetMood.hurtRecoil();
          trail = CapeSway.trail();
+         move = PetMood.move();
+         vy = PetMood.vy();
       }
 
       float t = preview ? t0 : PetMood.clock();
       Companions.Companion c = Models.companion(id);
       float u = 0.0390625F;
       pose.pushPose();
-      float bob = (float)Math.sin(t * 0.08F) * 0.06F * (1.0F - 0.6F * sleep);
+      float bob = (float)Math.sin(t * (0.08F + 0.06F * move)) * 0.06F * (1.0F - 0.6F * sleep);
       pose.mulPose(Axis.YP.rotationDegrees(trail));
       MeshModel gm = MeshModel.of(id);
       boolean ground = gm != null && gm.ground > 0.0F;
       // walking pets stand on the ground beside your feet (1.5 blocks below the model origin) instead of hovering
-      pose.translate(-0.78F, ground ? 1.5F - gm.ground * gm.scale / 16.0F - hop : -0.5F + bob + 0.2F * sleep - hop, 0.12F + recoil);
-      pose.mulPose(Axis.YP.rotationDegrees((float)Math.sin(t * 0.03F) * 18.0F * (1.0F - sleep) + spin));
+      // flyers drift back and trail behind jumps and falls a little, so they feel like they follow you
+      float trailY = ground ? 0.0F : -vy * 0.25F;
+      pose.translate(-0.78F, ground ? 1.5F - gm.ground * gm.scale / 16.0F - hop : -0.5F + bob + 0.2F * sleep - hop + trailY, 0.12F + recoil + (ground ? 0.0F : 0.18F * move));
+      pose.mulPose(Axis.YP.rotationDegrees((float)Math.sin(t * 0.03F) * 18.0F * (1.0F - sleep) * (1.0F - 0.7F * move) + spin));
       if (!ground) {
+         pose.mulPose(Axis.XP.rotationDegrees(-14.0F * move + 10.0F * vy));
          pose.mulPose(Axis.ZP.rotationDegrees((float)Math.sin(t * 0.05F) * 4.0F + 22.0F * sleep));
       }
-      if (mesh(pose, out, light, overlay, id, Catalog.Category.COMPANIONS, t, "idle", "sleep", sleep)) {
+      // shortcut: walkers are listed by id; give them a separate "walk" animation if more walking pets are added
+      boolean walker = !preview && (id.equals("pet_slime") || id.equals("pet_winter_reindeer"));
+      float rest = walker ? Math.max(sleep, 1.0F - Math.min(1.0F, move * 3.0F)) : sleep;
+      if (mesh(pose, out, light, overlay, id, Catalog.Category.COMPANIONS, t, "idle", "sleep", rest)) {
          pose.popPose();
          return;
       }

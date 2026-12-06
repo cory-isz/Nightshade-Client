@@ -61,7 +61,7 @@ public final class ServersScreen extends NsMenuScreen {
       t.setDaemon(true);
       return t;
    });
-   private static final String[][] FEATURED = new String[][]{
+   static final String[][] FEATURED = new String[][]{
       {"Hypixel", "mc.hypixel.net"},
       {"Minemen Club", "minemen.club"},
       {"PvP Legacy", "pvplegacy.net"},
@@ -136,7 +136,7 @@ public final class ServersScreen extends NsMenuScreen {
       }
 
       String query = this.search == null ? "" : this.search.getValue();
-      this.search = new EditBox(this.font, this.searchX1 + 16, 14, this.searchX2 - this.searchX1 - 20, 12, Component.literal("Search"));
+      this.search = new EditBox(this.font, this.searchX1 + 18, 14, this.searchX2 - this.searchX1 - 22, 12, Component.literal("Search"));
       this.search.setBordered(false);
       this.search.setTextColor(-1906960);
       this.search.setHint(Component.literal("Search servers..."));
@@ -159,8 +159,8 @@ public final class ServersScreen extends NsMenuScreen {
       this.searchX2 = this.width - 12;
       this.searchX1 = this.searchX2 - Math.max(90, Math.min(150, this.width / 5));
       if (this.search != null) {
-         this.search.setX(this.searchX1 + 16);
-         this.search.setWidth(this.searchX2 - this.searchX1 - 20);
+         this.search.setX(this.searchX1 + 18);
+         this.search.setWidth(this.searchX2 - this.searchX1 - 22);
       }
    }
 
@@ -298,7 +298,7 @@ public final class ServersScreen extends NsMenuScreen {
    static int statusColor(ServerData s) {
       if (pinging(s)) {
          return -2130706433;
-      } else if (s.ping < 0L) {
+      } else if (!online(s)) {
          return -38015;
       } else {
          return s.ping < 80L ? -10754917 : (s.ping < 160L ? -4594597 : (s.ping < 300L ? -14249 : -30147));
@@ -324,11 +324,11 @@ public final class ServersScreen extends NsMenuScreen {
       }
    }
 
-   private static boolean pinging(ServerData s) {
+   static boolean pinging(ServerData s) {
       return s.ping < 0L && s.motd != null && s.motd.getString().equals("Pinging...");
    }
 
-   private static boolean online(ServerData s) {
+   static boolean online(ServerData s) {
       return s.ping >= 0L && s.players != null;
    }
 

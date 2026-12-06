@@ -145,9 +145,12 @@ public final class MeshModel {
             animA.sample(i, time, ch);
          }
 
-         if (animB != null) {
+         if (animB != null || b != null && blend > 0.0F) {
+            // a missing second animation blends towards the rest pose
             java.util.Arrays.fill(chB, 0.0F);
-            animB.sample(i, time, chB);
+            if (animB != null) {
+               animB.sample(i, time, chB);
+            }
 
             for (int k = 0; k < 6; k++) {
                ch[k] = ch[k] * (1.0F - blend) + chB[k] * blend;

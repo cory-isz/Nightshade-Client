@@ -14,6 +14,9 @@ public final class PetMood {
    private static long lastNanos;
    private static int lastHurtTime;
    private static float clock;
+   private static float move;
+   private static float vy;
+   private static Vec3 lastTickPos;
 
    private PetMood() {
    }
@@ -52,11 +55,30 @@ public final class PetMood {
          }
 
          lastHurtTime = p.hurtTime;
+         // smoothed walking speed (0 standing, 1 sprinting) and vertical speed, for leaning and trailing
+         if (lastTickPos != null && dt > 0.0F) {
+            double dx = pos.x - lastTickPos.x;
+            double dz = pos.z - lastTickPos.z;
+            float speed = Math.min(1.0F, (float)Math.sqrt(dx * dx + dz * dz) / dt / 5.6F);
+            float up = Math.max(-1.0F, Math.min(1.0F, (float)(pos.y - lastTickPos.y) / dt / 8.0F));
+            move = move + (speed - move) * Math.min(1.0F, dt * 5.0F);
+            vy = vy + (up - vy) * Math.min(1.0F, dt * 6.0F);
+         }
+
+         lastTickPos = pos;
       }
 
       boolean asleep = (float)(now - lastMoveAt) / 1000.0F > 30.0F;
       sleep = sleep + ((asleep ? 1.0F : 0.0F) - sleep) * Math.min(1.0F, dt * (asleep ? 0.8F : 4.0F));
       clock = clock + dt * 20.0F * (1.0F - 0.75F * sleep);
+   }
+
+   public static float move() {
+      return move;
+   }
+
+   public static float vy() {
+      return vy;
    }
 
    public static float clock() {

@@ -67,6 +67,7 @@ public final class CategoryPanel {
    }
 
    public void render(GuiGraphicsExtractor ctx, int x, int y, int height, ModuleCategory selected, int mouseX, int mouseY) {
+      this.bar = false;
       this.x = x;
       this.y = y;
       int WIDTH = this.width;

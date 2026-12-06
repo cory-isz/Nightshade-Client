@@ -72,7 +72,7 @@ public final class WorldsScreen extends NsMenuScreen {
 
    protected void init() {
       this.layout();
-      this.search = new EditBox(this.font, this.px2 - 150, this.py1 + 13, 132, 14, Component.literal("Search"));
+      this.search = new EditBox(this.font, this.px2 - 144, this.py1 + 13, 128, 14, Component.literal("Search"));
       this.search.setBordered(false);
       this.search.setTextColor(-1906960);
       this.search.setHint(Component.literal("Search worlds..."));
@@ -100,7 +100,7 @@ public final class WorldsScreen extends NsMenuScreen {
       this.listTop = this.py1 + 40;
       this.listBottom = this.py2 - 32;
       if (this.search != null) {
-         this.search.setX(this.px2 - 150);
+         this.search.setX(this.px2 - 144);
          this.search.setY(this.py1 + 13);
       }
    }

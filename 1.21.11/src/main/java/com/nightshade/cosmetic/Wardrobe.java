@@ -425,7 +425,8 @@ public final class Wardrobe {
 
    public static boolean owns(Catalog.Item i) {
       ensureLoaded();
-      return i.free() || (CloudSync.online() ? CloudSync.owns(i.id) : OWNED.contains(i.id));
+      // offline: something you're wearing was owned when you put it on, so don't show it as locked
+      return i.free() || (CloudSync.online() ? CloudSync.owns(i.id) : OWNED.contains(i.id) || i.id.equals(EQUIPPED.get(i.category)));
    }
 
    public static String equipped(Catalog.Category c) {

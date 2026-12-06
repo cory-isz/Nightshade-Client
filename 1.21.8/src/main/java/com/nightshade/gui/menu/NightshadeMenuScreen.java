@@ -72,6 +72,8 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
    private int serverTotal;
    private final ServerStatusPinger pinger = new ServerStatusPinger();
    private boolean serversPinged;
+   /** True when the list holds popular servers because you haven't saved any yet. */
+   private boolean suggestedServers;
    private boolean worldsLoading = true;
    private int selectedRow;
    private long lastRowClick;
@@ -91,6 +93,8 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
    private int modsX2;
    private int modsY2;
    private int greetingBottom = 26;
+   /** Width of the left navigation column (0 on narrow windows, which keep the top bar). */
+   private int left;
    private int lastMouseX;
    private int lastMouseY;
    private int hintX1;
@@ -216,6 +220,13 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
             all.sort((a, b) -> Boolean.compare(b.ip.equalsIgnoreCase(this.lastPlayed.id()), a.ip.equalsIgnoreCase(this.lastPlayed.id())));
          }
 
+         this.suggestedServers = all.isEmpty();
+         if (this.suggestedServers) {
+            for (int i = 0; i < 3; i++) {
+               all.add(new ServerData(ServersScreen.FEATURED[i][0], ServersScreen.FEATURED[i][1], ServerData.Type.OTHER));
+            }
+         }
+
          this.servers.addAll(all.subList(0, Math.min(3, all.size())));
          if (!this.serversPinged) {
             this.serversPinged = true;
@@ -277,7 +288,8 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
       this.hits.clear();
       this.lastMouseX = mouseX;
       this.lastMouseY = mouseY;
-      String tooltip = this.renderTopBar(ctx, mouseX, mouseY, this.appear(0));
+      this.left = this.width >= 470 ? Math.max(118, Math.min(150, this.width / 6)) : 0;
+      String tooltip = this.left > 0 ? this.renderSidebar(ctx, mouseX, mouseY, this.appear(0)) : this.renderTopBar(ctx, mouseX, mouseY, this.appear(0));
       this.renderGreeting(ctx, this.appear(1));
       this.renderPlayPanel(ctx, mouseX, mouseY, this.appear(2));
       this.renderFooter(ctx, mouseX, mouseY, this.appear(3));
@@ -459,6 +471,95 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
       return tooltip;
    }
 
+   private String renderSidebar(GuiGraphics ctx, int mouseX, int mouseY, float a) {
+      String tooltip = null;
+      int w = this.left;
+      int slide = Math.round((1.0F - a) * -14.0F);
+      int x1 = slide;
+      int x2 = w + slide;
+      ctx.fill(x1, 0, x2, this.height, ColorUtil.fade(ColorUtil.withAlpha(Theme.BACKGROUND, 214), a));
+      Fx.verticalGradient(ctx, x2, 0, x2 + 10, this.height, ColorUtil.fade(1342177280, a), 0);
+      ctx.fill(x2 - 1, 0, x2, this.height, ColorUtil.fade(352321535, a));
+      BrandLogo.drawMark(ctx, x1 + 12, 12, 18, ColorUtil.fade(Theme.accentLight(), a));
+      drawSpaced(ctx, "NIGHTSHADE", x1 + 34, 14, ColorUtil.fade(-1, a));
+      Fonts.draw(ctx, "CLIENT  v" + NightshadeClient.VERSION, x1 + 34, 24, ColorUtil.fade(Theme.TEXT_DIM, a), false);
+      Object[][] items = new Object[][]{
+         {"play", "Play", PixelIcons.MENU_PLAY, null},
+         {"client", "Mods", PixelIcons.MENU_MODS, (Runnable)() -> this.minecraft.setScreen(new ClickGuiScreen(this))},
+         {"cosmetics", "Wardrobe", PixelIcons.ICON_SKIN, (Runnable)() -> this.minecraft.setScreen(new WardrobeScreen(this))},
+         {"shots", "Screenshots", PixelIcons.ICON_EYE, (Runnable)() -> this.minecraft.setScreen(new ScreenshotsScreen(this))},
+         {"options", "Options", PixelIcons.MENU_OPTIONS, (Runnable)() -> this.minecraft.setScreen(new NightshadeOptionsScreen(this))}
+      };
+      int y = 50;
+      Fonts.draw(ctx, "MENU", x1 + 14, y, ColorUtil.fade(Theme.TEXT_DIM, a), false);
+      y += 13;
+      for (Object[] it : items) {
+         String id = (String)it[0];
+         boolean active = id.equals("play");
+         boolean h = !active && this.over(mouseX, mouseY, x1 + 8, y, x2 - 8, y + 22);
+         float p = this.hover("side." + id, h);
+         if (active) {
+            RenderUtil.roundedRect(ctx, x1 + 8, y, x2 - 8, y + 22, 5, ColorUtil.fade(ColorUtil.withAlpha(Theme.accent(), 120), a));
+            RenderUtil.roundedRect(ctx, x1 + 8, y + 5, x1 + 10, y + 17, 1, ColorUtil.fade(Theme.accentLight(), a));
+         } else if (p > 0.01F) {
+            RenderUtil.roundedRect(ctx, x1 + 8, y, x2 - 8, y + 22, 5, ColorUtil.fade(ColorUtil.withAlpha(16777215, Math.round(22.0F * p)), a));
+         }
+         int c = active ? -1 : ColorUtil.lerp(Theme.TEXT_MUTED, -1, p);
+         PixelIcons.menu(ctx, (String[])it[2], x1 + 16 + Math.round(p * 2.0F), y + 7, 1, ColorUtil.fade(c, a), ColorUtil.fade(Theme.accentLight(), a));
+         Fonts.draw(ctx, (String)it[1], x1 + 32 + Math.round(p * 2.0F), y + 7, ColorUtil.fade(c, a), false);
+         if (!active) {
+            this.hits.add(new NightshadeMenuScreen.Hit(x1 + 8, y, x2 - 8, y + 22, (Runnable)it[3]));
+         }
+         if (id.equals("client")) {
+            this.modsX1 = x1 + 8;
+            this.modsY1 = y;
+         }
+         if (id.equals("shots")) {
+            this.modsX2 = x2 - 8;
+            this.modsY2 = y + 22;
+         }
+         y += 25;
+      }
+
+      // account card at the bottom
+      Account account = this.accounts().active();
+      this.accountX1 = x1 + 8;
+      this.accountX2 = x2 - 8;
+      this.accountY2 = this.height - 32;
+      this.accountY1 = this.accountY2 - 26;
+      boolean ah = this.over(mouseX, mouseY, this.accountX1, this.accountY1, this.accountX2, this.accountY2);
+      float ap = this.hover("account", ah);
+      RenderUtil.roundedRect(ctx, this.accountX1, this.accountY1, this.accountX2, this.accountY2, 6, ColorUtil.fade(ColorUtil.lerp(1342177280, ColorUtil.withAlpha(Theme.accent(), 96), ap), a));
+      RenderUtil.roundedOutline(ctx, this.accountX1, this.accountY1, this.accountX2, this.accountY2, 6, ColorUtil.fade(ColorUtil.lerp(654311423, ColorUtil.withAlpha(Theme.accent(), 192), ap), a));
+      PlayerFaceRenderer.draw(ctx, this.accounts().skin(account), this.accountX1 + 5, this.accountY1 + 5, 16);
+      int tw = this.accountX2 - this.accountX1 - 30;
+      Fonts.draw(ctx, Fonts.trim(account.name(), tw), this.accountX1 + 26, this.accountY1 + 5, ColorUtil.fade(-1, a), false);
+      Fonts.draw(ctx, Fonts.trim(account.type().label(), tw), this.accountX1 + 26, this.accountY1 + 15, ColorUtil.fade(Theme.TEXT_DIM, a), false);
+      this.hits.add(new NightshadeMenuScreen.Hit(this.accountX1, this.accountY1, this.accountX2, this.accountY2, () -> this.minecraft.setScreen(new AccountsScreen(this))));
+      if (ah) {
+         tooltip = this.accounts().isSwitching() ? Lang.t("menu.switching") : Lang.t("menu.switch");
+      }
+
+      // fullscreen and quit
+      int by = this.height - 24;
+      int half = (x2 - x1 - 20) / 2;
+      boolean full = (Boolean)this.minecraft.options.fullscreen().get();
+      String[] labels = new String[]{full ? "Windowed" : "Fullscreen", Lang.t("menu.quit")};
+      for (int i = 0; i < 2; i++) {
+         int bx1 = x1 + 8 + i * (half + 4);
+         int bx2 = bx1 + half;
+         boolean h = this.over(mouseX, mouseY, bx1, by, bx2, by + 16);
+         float p = this.hover(i == 0 ? "fullscreen" : "quit", h);
+         int base = i == 1 ? -41862 : Theme.accent();
+         RenderUtil.roundedRect(ctx, bx1, by, bx2, by + 16, 4, ColorUtil.fade(ColorUtil.lerp(822083583, ColorUtil.withAlpha(base, 120), p), a));
+         Fonts.drawCentered(ctx, Fonts.trim(labels[i], half - 4), (bx1 + bx2) / 2, by + 4, ColorUtil.fade(ColorUtil.lerp(Theme.TEXT_MUTED, -1, p), a), false);
+         Runnable act = i == 0 ? () -> this.minecraft.options.fullscreen().set(!(Boolean)this.minecraft.options.fullscreen().get()) : this.minecraft::stop;
+         this.hits.add(new NightshadeMenuScreen.Hit(bx1, by, bx2, by + 16, act));
+      }
+
+      return tooltip;
+   }
+
    private static void fullscreenIcon(GuiGraphics ctx, int x, int y, int c, boolean full) {
       int n = 10;
       int l = 3;
@@ -498,11 +599,11 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
       int hour = LocalTime.now().getHour();
       String key = hour < 5 ? "night" : (hour < 12 ? "morning" : (hour < 18 ? "afternoon" : (hour < 22 ? "evening" : "night")));
       int panelW = this.panelWidth();
-      int maxW = this.width - panelW - 50;
+      int maxW = this.width - panelW - 50 - this.left;
       if (maxW < 120) {
          this.greetingBottom = 26;
       } else {
-         int x = 22 - Math.round((1.0F - a) * 12.0F);
+         int x = this.left + 22 - Math.round((1.0F - a) * 12.0F);
          boolean hint = this.noticeShown();
          int y = Math.max(44, hint ? Math.min(this.height / 2 - 40, this.height - 22 - 66 - 8 - 75) : this.height / 2 - 40);
          Fonts.draw(ctx, Lang.t("menu.greeting." + key).toUpperCase(Locale.ROOT), x, y, ColorUtil.fade(Theme.accentLight(), a), false);
@@ -573,7 +674,10 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
       int w = this.panelWidth();
       int pad = 8;
       int rows = Math.max(1, sp ? this.worlds.size() : this.servers.size());
-      int h = pad + 18 + 8 + rows * (rowH + 3) - 3 + 8 + 24 + 6 + 10 + pad;
+      int count = sp ? this.worlds.size() : this.servers.size();
+      boolean info = !sp && count > 0;
+      boolean header = !sp && this.suggestedServers;
+      int h = pad + 18 + 8 + (header ? 12 : 0) + rows * (rowH + 3) - 3 + 8 + (info ? INFO_H + 6 : 0) + 24 + 6 + 10 + pad;
       int x2 = this.width - 14 + Math.round((1.0F - a) * 16.0F);
       int x1 = x2 - w;
       int y2 = this.height - 24;
@@ -604,7 +708,11 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
       }
 
       int ry = sy + 18 + 8;
-      int count = sp ? this.worlds.size() : this.servers.size();
+      if (header) {
+         Fonts.draw(ctx, "POPULAR SERVERS", sx1 + 1, ry, ColorUtil.fade(Theme.TEXT_DIM, a), false);
+         ry += 12;
+      }
+
       if (count == 0) {
          RenderUtil.roundedRect(ctx, sx1, ry, sx1 + rowH, ry + rowH, 5, ColorUtil.fade(16777215, a));
          PixelIcons.menu(
@@ -690,6 +798,11 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
       }
 
       int by = ry + rows * (rowH + 3) - 3 + 8;
+      if (info) {
+         this.renderServerInfo(ctx, this.servers.get(Math.min(this.selectedRow, count - 1)), sx1, by, sx2, a);
+         by += INFO_H + 6;
+      }
+
       String label;
       Runnable action;
       if (count > 0) {
@@ -723,7 +836,9 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
       this.hits.add(new NightshadeMenuScreen.Hit(sx1, by, sx2, by + 24, action));
       int fy = by + 24 + 7;
       int total = sp ? this.worldTotal : this.serverTotal;
-      String countText = sp ? (this.worldsLoading ? "" : total + (total == 1 ? " world" : " worlds")) : total + (total == 1 ? " server" : " servers");
+      String countText = sp
+         ? (this.worldsLoading ? "" : total + (total == 1 ? " world" : " worlds"))
+         : (this.suggestedServers ? "No saved servers" : total + (total == 1 ? " server" : " servers"));
       Fonts.draw(ctx, countText, sx1 + 1, fy, ColorUtil.fade(Theme.TEXT_DIM, a), false);
       String all = sp ? "All worlds →" : "All servers →";
       int aw = Fonts.width(all);
@@ -733,10 +848,59 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
       this.hits.add(new NightshadeMenuScreen.Hit(sx2 - aw - 2, fy - 2, sx2, fy + 10, sp ? this::openWorlds : this::openServers));
    }
 
+   private static final int INFO_H = 40;
+
+   /** Message of the day, players and ping of the selected server, under the list. */
+   private void renderServerInfo(GuiGraphics ctx, ServerData srv, int x1, int y, int x2, float a) {
+      RenderUtil.roundedRect(ctx, x1, y, x2, y + INFO_H, 5, ColorUtil.fade(1610612736, a));
+      int tx = x1 + 6;
+      int tw = x2 - x1 - 12;
+      if (ServersScreen.pinging(srv)) {
+         Fonts.draw(ctx, "Checking " + Fonts.trim(srv.ip, tw - 60) + "...", tx, y + 6, ColorUtil.fade(Theme.TEXT_DIM, a), false);
+         return;
+      }
+
+      if (!ServersScreen.online(srv)) {
+         Fonts.draw(ctx, "Can't reach this server", tx, y + 6, ColorUtil.fade(-38015, a), false);
+         Fonts.draw(ctx, Fonts.trim(srv.ip, tw), tx, y + 17, ColorUtil.fade(Theme.TEXT_DIM, a), false);
+         return;
+      }
+
+      String[] motd = srv.motd == null ? new String[0] : srv.motd.getString().strip().split("\\n");
+      for (int i = 0; i < Math.min(2, motd.length); i++) {
+         Fonts.draw(ctx, Fonts.trim(motd[i].strip(), tw), tx, y + 4 + i * 10, ColorUtil.fade(Theme.TEXT_MUTED, a), false);
+      }
+
+      int online = srv.players.online();
+      int max = Math.max(1, srv.players.max());
+      int barY = y + INFO_H - 9;
+      RenderUtil.roundedRect(ctx, tx, barY, x2 - 6, barY + 4, 2, ColorUtil.fade(587202559, a));
+      int fill = Math.round((x2 - 6 - tx) * Math.min(1.0F, (float)online / max));
+      if (fill > 3) {
+         RenderUtil.roundedRect(ctx, tx, barY, tx + fill, barY + 4, 2, ColorUtil.fade(Theme.accentLight(), a));
+      }
+
+      String players = String.format(java.util.Locale.ROOT, "%,d / %,d", online, srv.players.max());
+      String right = srv.ping + " ms";
+      if (srv.version != null && !srv.version.getString().isBlank()) {
+         right = Fonts.trim(srv.version.getString(), Math.max(20, tw - Fonts.width(players) - Fonts.width(right) - 24)) + "  ·  " + right;
+      }
+
+      Fonts.draw(ctx, players, tx, barY - 10, ColorUtil.fade(-1906960, a), false);
+      Fonts.draw(ctx, right, x2 - 6 - Fonts.width(right), barY - 10, ColorUtil.fade(ServersScreen.statusColor(srv), a), false);
+   }
+
    private void renderFooter(GuiGraphics ctx, int mouseX, int mouseY, float a) {
       String left = "Minecraft " + SharedConstants.getCurrentVersion().name() + "  ·  Fabric  ·  " + this.modCount + " mods";
-      Fonts.draw(ctx, left, 8, this.height - 12, ColorUtil.fade(Theme.TEXT_DIM, a), false);
-      int lx = 8 + Fonts.width(left);
+      String copyright = "Copyright Mojang AB. Do not distribute!";
+      // narrow windows: shorten both sides so the links never run into the copyright
+      int linksW = Fonts.width("  ·  Website  ·  Discord");
+      if (this.left + 18 + Fonts.width(left) + linksW + Fonts.width(copyright) > this.width - 8) {
+         copyright = "Copyright Mojang AB";
+         left = "Minecraft " + SharedConstants.getCurrentVersion().name();
+      }
+      Fonts.draw(ctx, left, this.left + 10, this.height - 12, ColorUtil.fade(Theme.TEXT_DIM, a), false);
+      int lx = this.left + 10 + Fonts.width(left);
       String[][] links = new String[][]{{"Website", "https://nightshade.vercel.app"}, {"Discord", "https://discord.gg/SWuCFbTFuK"}};
 
       for (String[] link : links) {
@@ -751,14 +915,13 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
          lx += w;
       }
 
-      String copyright = "Copyright Mojang AB. Do not distribute!";
       Fonts.draw(ctx, copyright, this.width - Fonts.width(copyright) - 8, this.height - 12, ColorUtil.fade(Theme.TEXT_DIM, a), false);
    }
 
    private void renderStyleHint(GuiGraphics ctx, int mouseX, int mouseY, float a) {
       int w = Math.min(206, this.width - this.panelWidth() - 40);
       if (w >= 150) {
-         int x1 = 12;
+         int x1 = this.left + 12;
          int h = 66;
          int y1 = this.height - 22 - h;
          if (y1 >= this.greetingBottom + 8) {
@@ -832,7 +995,7 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
    ) {
       int w = Math.min(214, this.width - this.panelWidth() - 40);
       if (w >= 150) {
-         int x1 = 12;
+         int x1 = this.left + 12;
          int h = 66;
          int y1 = this.height - 22 - h;
          if (y1 >= this.greetingBottom + 8) {
@@ -1009,13 +1172,15 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
 
       int cardX = switch (this.tourStep) {
          case 1 -> Math.max(10, this.panelX1 - cardW - 14);
-         case 2 -> Math.max(10, this.accountX2 - cardW);
+         case 3 -> this.left > 0 ? this.left + 14 : (this.width - cardW) / 2;
+         case 2 -> this.left > 0 ? Math.min(this.width - cardW - 10, this.accountX2 + 12) : Math.max(10, this.accountX2 - cardW);
          default -> (this.width - cardW) / 2;
       };
 
       int cardY = switch (this.tourStep) {
          case 1 -> Math.max(32, Math.min(this.height - cardH - 6, this.panelY1));
-         case 2, 3 -> 36;
+         case 2 -> this.left > 0 ? Math.max(32, this.accountY2 - cardH) : 36;
+         case 3 -> this.left > 0 ? Math.max(32, this.modsY1) : 36;
          default -> Math.max(10, this.height / 2 - cardH / 2);
       };
       Fx.shadow(ctx, cardX, cardY + 2, cardX + cardW, cardY + cardH + 2, 8, -1610612736);

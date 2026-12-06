@@ -1,5 +1,6 @@
 package com.nightshade.mixin;
 
+import com.nightshade.gui.menu.NightshadeCreateWorldScreen;
 import com.nightshade.gui.menu.NightshadeMenuScreen;
 import com.nightshade.gui.menu.NightshadeOptionsScreen;
 import com.nightshade.gui.menu.NightshadePauseScreen;
@@ -14,6 +15,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -48,6 +50,10 @@ public abstract class MinecraftClientScreenMixin {
 
             if (!fromVanillaTitle && screen.getClass() == SelectWorldScreen.class) {
                return new WorldsScreen(MainMenuModule.createMenu());
+            }
+
+            if (screen.getClass() == CreateWorldScreen.class && !NightshadeCreateWorldScreen.ADVANCED.contains(screen)) {
+               return new NightshadeCreateWorldScreen((CreateWorldScreen)screen);
             }
          }
 
