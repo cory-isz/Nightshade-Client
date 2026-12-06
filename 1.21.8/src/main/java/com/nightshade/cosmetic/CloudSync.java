@@ -162,7 +162,8 @@ public final class CloudSync {
             token = null;
          }
 
-         if (!online && !signingIn && now - lastAttempt > 600000L) {
+         // retry a failed sign-in after a minute, not ten: a failed first try at startup left the menu offline
+         if (!online && !signingIn && now - lastAttempt > 60000L) {
             lastAttempt = now;
             signingIn = true;
             WORKER.submit(CloudSync::signIn);
@@ -425,6 +426,11 @@ public final class CloudSync {
       online = true;
       status = "Online - other Nightshade players can see your cosmetics";
       importOnce();
+      // owner: items unlocked locally while offline never reached the server, so the menu showed them as unowned
+      if (OwnerKey.present() && !owned.containsAll(Wardrobe.localOwned())) {
+         admin("unlock_all", 0, OwnerKey.secret());
+      }
+
       outfitChanged();
    }
 
