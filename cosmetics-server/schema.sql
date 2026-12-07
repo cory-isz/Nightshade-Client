@@ -20,3 +20,4 @@ CREATE TABLE IF NOT EXISTS websessions (token_hash TEXT PRIMARY KEY, uuid TEXT N
 CREATE TABLE IF NOT EXISTS web_attempts (who TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS web_attempts_who ON web_attempts (who, ts);
 CREATE TABLE IF NOT EXISTS signin_log (time INTEGER NOT NULL, name TEXT NOT NULL, stage TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS challenges (uuid TEXT NOT NULL, week INTEGER NOT NULL, id INTEGER NOT NULL, PRIMARY KEY (uuid, week, id));

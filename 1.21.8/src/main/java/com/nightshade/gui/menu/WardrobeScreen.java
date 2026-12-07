@@ -3,6 +3,7 @@ package com.nightshade.gui.menu;
 import com.nightshade.NightshadeClient;
 import com.nightshade.account.LocalSkin;
 import com.nightshade.cosmetic.Catalog;
+import com.nightshade.cosmetic.Challenges;
 import com.nightshade.cosmetic.CloudSync;
 import com.nightshade.cosmetic.CosmeticLayer;
 import com.nightshade.cosmetic.FlatCape;
@@ -1198,7 +1199,25 @@ public final class WardrobeScreen extends NsMenuScreen {
          y += 12;
       }
 
-      y += 6;
+      y += 8;
+      Fonts.draw(ctx, "This week's challenges", x1, y, -1, false);
+      String reset = "New in " + Shop.format(Shop.millisToWeeklyReset());
+      Fonts.draw(ctx, reset, this.gx2() - Fonts.width(reset), y, Theme.TEXT_DIM, false);
+      y += 13;
+
+      for (Challenges.Challenge c : Challenges.thisWeek()) {
+         int have = Challenges.progress(c);
+         boolean done = Challenges.claimed(c);
+         String right = done ? "Done  +" + c.points() : String.format("%,d / %,d", have, c.target()) + (c.unit().isEmpty() ? "" : " " + c.unit()) + "  (+" + c.points() + ")";
+         Fonts.draw(ctx, Fonts.trim(c.name(), this.gx2() - x1 - Fonts.width(right) - 8), x1, y, done ? Theme.TEXT_DIM : -1906960, false);
+         Fonts.draw(ctx, right, this.gx2() - Fonts.width(right), y, done ? -6301520 : -1, false);
+         int bw = this.gx2() - x1;
+         RenderUtil.roundedRect(ctx, x1, y + 11, x1 + bw, y + 13, 1, ColorUtil.withAlpha(-1, 30));
+         RenderUtil.roundedRect(ctx, x1, y + 11, x1 + Math.max(2, (int)((long)bw * have / c.target())), y + 13, 1, done ? -6301520 : Theme.accent());
+         y += 18;
+      }
+
+      y += 4;
       Fonts.draw(ctx, Fonts.trim(CloudSync.status(), this.gx2() - x1), x1, y, CloudSync.online() ? -6301520 : Theme.TEXT_DIM, false);
       y += 14;
       if (CloudSync.online() && this.codeField != null) {
@@ -1243,6 +1262,7 @@ public final class WardrobeScreen extends NsMenuScreen {
          "1 point for every minute you play (60 an hour)",
          "Daily bonus for your first game each day: +25, growing +5 a day of your streak up to +60",
          "+200 for every 7-day streak, +250 for playing 5 hours in a week (Monday to Sunday)",
+         "3 new weekly challenges every Monday (UTC), worth 150 to 200 points each - they pay out as soon as you finish",
          "+10 for every 30 minutes on a server with another Nightshade player (up to +60 a day)",
          "Invite friends: when they've played 2 hours you get +300 and they get +150 (up to 10 friends)",
          "Codes: watch the Nightshade Discord for codes worth extra points",
@@ -1272,14 +1292,21 @@ public final class WardrobeScreen extends NsMenuScreen {
             break;
          }
 
-         Fonts.draw(ctx, h[0], x1, y, -1906960, false);
-         Fonts.draw(ctx, h[2], x1 + 150, y, Theme.TEXT_DIM, false);
-         Fonts.draw(ctx, h[1], this.gx2() - Fonts.width(h[1]), y, h[1].startsWith("+") ? -6301520 : -28765, false);
+         String amount = "+0".equals(h[1]) ? "" : h[1];
+         int dateX = this.gx2() - Fonts.width("-0,000") - 8 - Fonts.width(h[2]);
+         boolean dates = dateX - x1 > 110;
+         int nameW = (dates ? dateX : this.gx2() - Fonts.width(amount)) - x1 - 8;
+         Fonts.draw(ctx, Fonts.trim(Wardrobe.historyLabel(h[0]), nameW), x1, y, -1906960, false);
+         if (dates) {
+            Fonts.draw(ctx, h[2], dateX, y, Theme.TEXT_DIM, false);
+         }
+
+         Fonts.draw(ctx, amount, this.gx2() - Fonts.width(amount), y, h[1].startsWith("+") ? -6301520 : -28765, false);
          y += 11;
       }
 
       ctx.disableScissor();
-      this.pointsMaxScroll = Math.max(0, y - y + 8 - (clipBottom - clipTop));
+      this.pointsMaxScroll = Math.max(0, y + (int)this.pointsScroll + 8 - clipBottom);
       if (this.pointsMaxScroll > 0) {
          int track = clipBottom - clipTop;
          int bar = Math.max(20, track * track / (track + this.pointsMaxScroll));
@@ -1551,7 +1578,7 @@ public final class WardrobeScreen extends NsMenuScreen {
       } else if (this.pointsPage && !this.ownerTab) {
          this.pointsScroll = Math.max(0.0, Math.min((double)this.pointsMaxScroll, this.pointsScroll - verticalAmount * 20.0));
          return true;
-      } else if (!this.pointsPage && !this.ownerTab && mouseY >= 122.0) {
+      } else if (!this.pointsPage && !this.ownerTab && mouseY >= (this.shopTab ? 102.0 : 122.0)) {
          this.scrollTarget = Math.max(0.0F, Math.min((float)this.maxScroll(), this.scrollTarget - (float)verticalAmount * 30.0F));
          return true;
       } else {

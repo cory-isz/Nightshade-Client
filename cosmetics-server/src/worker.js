@@ -27,6 +27,18 @@ const INVITEE_POINTS = 150;
 const INVITES_MAX = 10;      // most invites one player is paid for
 const INVITE_WINDOW_DAYS = 7; // a new player can name who invited them during their first week
 const isCode = (c) => typeof c === "string" && /^[A-Z0-9_-]{3,24}$/.test(c);
+// Weekly challenges: the same pool and pick as the game (cosmetic/Challenges.java). The game tracks progress; the server
+// only pays each of this week's three once, and not before the player has played at least `min` minutes that week.
+const CHALLENGES = [
+  { name: "Play 3 hours on servers", points: 200, min: 180 },
+  { name: "Play on 3 different servers", points: 150, min: 3 },
+  { name: "Play on 4 different days", points: 200, min: 4 },
+  { name: "Walk 10,000 blocks", points: 150, min: 30 },
+  { name: "Play 2 hours in singleplayer", points: 150, min: 120 },
+  { name: "Play 30 minutes on a server with a friend", points: 200, min: 30 },
+  { name: "Play for 1 hour in one go", points: 150, min: 60 },
+];
+const challengesOf = (week) => [week, week + 2, week + 4].map((w) => ((w % 7) + 7) % 7);
 const IMPORT_CAP = 15000;  // most a one-time import of old local progress can be worth
 const SESSION_DAYS = 30;
 // Website sign-in: the game (already signed in) asks for a one-time code, you type it on the website
@@ -109,6 +121,7 @@ async function profile(env, uuid) {
     outfit: out ? JSON.parse(out.outfit) : {},
     show: out ? !!out.show : true,
     history: h.results,
+    challenges: (await env.DB.prepare("SELECT id FROM challenges WHERE uuid = ? AND week = ?").bind(uuid, weekOf(utcDay(Date.now()))).all()).results.map((r) => r.id),
     ...(await socialInfo(env, uuid, p)),
   };
 }
@@ -425,6 +438,24 @@ async function redeem(request, env, uuid) {
   return json({ ...(await profile(env, uuid)), notes: [{ title: "Code " + code + " +" + c.points, text: "Points added" }] });
 }
 
+/** Pay one of this week's challenges, once. */
+async function claimChallenge(request, env, uuid) {
+  const b = await body(request);
+  const week = weekOf(utcDay(Date.now()));
+  const id = b.id;
+  if (!Number.isInteger(id) || !challengesOf(week).includes(id)) return err(400, "That isn't one of this week's challenges");
+  if (await env.DB.prepare("SELECT 1 FROM challenges WHERE uuid = ? AND week = ? AND id = ?").bind(uuid, week, id).first()) return json({ ...(await profile(env, uuid)), notes: [] });
+  const p = await player(env, uuid);
+  const c = CHALLENGES[id];
+  if ((p.week_id === week ? p.week_minutes : 0) < c.min) return err(409, "Play a bit more this week first");
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO challenges (uuid, week, id) VALUES (?, ?, ?)").bind(uuid, week, id),
+    env.DB.prepare("UPDATE players SET points = points + ? WHERE uuid = ?").bind(c.points, uuid),
+  ]);
+  await history(env, uuid, c.points, "Weekly challenge: " + c.name);
+  return json({ ...(await profile(env, uuid)), notes: [{ title: "Challenge done +" + c.points, text: c.name }] });
+}
+
 async function unlock(request, env, uuid) {
   const b = await body(request);
   const item = shop.BY_ID.get(b.item);
@@ -597,6 +628,7 @@ export default {
         case "POST /v1/me/invite": return setInviter(request, env, uuid);
         case "POST /v1/me/redeem": return redeem(request, env, uuid);
         case "POST /v1/me/unlock": return unlock(request, env, uuid);
+        case "POST /v1/me/challenge": return claimChallenge(request, env, uuid);
         case "POST /v1/me/bundle": return buyBundle(env, uuid);
         case "PUT /v1/me/outfit": return setOutfit(request, env, uuid);
         case "POST /v1/me/import": return importLocal(request, env, uuid);

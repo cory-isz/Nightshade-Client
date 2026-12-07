@@ -231,6 +231,28 @@ public final class Wardrobe {
       dirty = true;
    }
 
+   /** Plain names for points history lines, old and new. */
+   public static String historyLabel(String r) {
+      if (r.equals("Played together with another Nightshade player")) return "Played with another Nightshade player";
+      if (r.equals("Invited by a friend: 2 hours played")) return "Friend invite bonus";
+      if (r.startsWith("Your friend ") && r.endsWith(" played 2 hours")) return "Invited " + r.substring(12, r.length() - 15) + " (played 2 hours)";
+      if (r.startsWith("Code ")) return "Redeemed code " + r.substring(5);
+      if (r.startsWith("Moved over from this computer")) return "Moved from this PC" + r.substring(29);
+      if (r.equals("Owner gift") || r.equals("Owner: added points")) return "Gift from Nightshade";
+      if (r.startsWith("Owner gift: ")) return "Gift: " + r.substring(12);
+      if (r.startsWith("Owner set points") || r.equals("Owner: set points")) return "Points corrected";
+      if (r.startsWith("Owner took back ")) return "Removed: " + r.substring(16);
+      if (r.equals("Owner unlocked everything")) return "Everything unlocked";
+      if (r.equals("Weekly goal: 5 hours played")) return "Weekly goal (5 hours played)";
+      if (r.startsWith("Daily bonus (day ")) return "Daily bonus, day " + r.substring(17).replace(")", "") + " of streak";
+      return r;
+   }
+
+   static synchronized void earnChallenge(int amount, String name) {
+      earn(amount, "Weekly challenge: " + name);
+      notify("Challenge done +" + amount, name);
+   }
+
    public static void tick(Minecraft mc) {
       ensureLoaded();
       CloudSync.tick(mc);
@@ -238,6 +260,7 @@ public final class Wardrobe {
          save();
       }
 
+      Challenges.tick(mc);
       if (mc.player != null && mc.level != null) {
          boolean moved = Math.abs(mc.player.getX() - lastX) > 0.01
             || Math.abs(mc.player.getY() - lastY) > 0.01
@@ -274,6 +297,7 @@ public final class Wardrobe {
             activeTicks++;
             if (++ticksTowardPoint >= 1200) {
                ticksTowardPoint = 0;
+               Challenges.minute(mc);
                if (CloudSync.online()) {
                   CloudSync.playedMinute();
                   return;

@@ -78,6 +78,7 @@ public final class CloudSync {
    public static volatile boolean disabledForTest;
    public static volatile boolean pretendOnlineForTest;
    private static volatile int weekMinutes;
+   private static volatile Set<Integer> challengesClaimed = Set.of();
    private static volatile boolean weekGoalDone;
    @Nullable
    public static volatile String webCodeForTest;
@@ -101,6 +102,19 @@ public final class CloudSync {
 
    public static int invitesMax() {
       return invitesMax;
+   }
+
+   public static Set<Integer> challengesClaimed() {
+      return challengesClaimed;
+   }
+
+   /** Ask the server to pay a finished weekly challenge; done(true) once it's paid (or was already). */
+   public static void claimChallenge(int id, java.util.function.Consumer<Boolean> done) {
+      WORKER.submit(() -> {
+         JsonObject b = new JsonObject();
+         b.addProperty("id", id);
+         done.accept(withNotes(call("POST", "/v1/me/challenge", b)) == null);
+      });
    }
 
    public static int togetherToday() {
@@ -484,6 +498,15 @@ public final class CloudSync {
             invitesJoined = inv.has("joined") ? inv.get("joined").getAsInt() : 0;
             invitesPaid = inv.has("paid") && !inv.get("paid").isJsonNull() ? inv.get("paid").getAsInt() : 0;
             invitesMax = inv.has("max") ? inv.get("max").getAsInt() : 10;
+         }
+
+         if (p.has("challenges")) {
+            Set<Integer> c = new HashSet<>();
+            for (JsonElement e : p.getAsJsonArray("challenges")) {
+               c.add(e.getAsInt());
+            }
+
+            challengesClaimed = c;
          }
 
          togetherToday = p.has("togetherToday") ? p.get("togetherToday").getAsInt() : 0;

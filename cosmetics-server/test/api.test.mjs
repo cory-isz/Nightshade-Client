@@ -135,5 +135,26 @@ check(snap.daily.length === 6 && snap.weekly.length === 2 && snap.daily[0].off =
   const snap2 = (await call("GET", "/v1/shop")).body;
   check(Array.isArray(snap2.limited), "shop endpoint lists limited items");
 }
+{ // weekly challenges: only this week's three, not before enough play, paid once
+  const CU = "c0ffee00c0ffee00c0ffee00c0ffee00";
+  const T = (await signIn(CU, "Challenger")).body.token;
+  await call("POST", "/v1/me/heartbeat", null, T);
+  const week = Math.floor((Math.floor(Date.now() / 86400000) - 4) / 7);
+  const picks = [week, week + 2, week + 4].map((w) => ((w % 7) + 7) % 7);
+  const notThisWeek = [0, 1, 2, 3, 4, 5, 6].find((i) => !picks.includes(i));
+  check((await call("POST", "/v1/me/challenge", { id: notThisWeek }, T)).status === 400, "a challenge from another week is refused");
+  const easy = picks.includes(1) ? 1 : picks.includes(2) ? 2 : null; // needs only a few minutes
+  const hard = picks.find((i) => [0, 4, 6].includes(i));
+  if (hard !== undefined) check((await call("POST", "/v1/me/challenge", { id: hard }, T)).status === 409, "a long challenge isn't paid after a few minutes");
+  if (easy !== null) {
+    db.prepare("UPDATE players SET week_id = ?, week_minutes = 10 WHERE uuid = ?").run(week, CU);
+    const before = (await call("GET", "/v1/me", null, T)).body.points;
+    const c1 = await call("POST", "/v1/me/challenge", { id: easy }, T);
+    check(c1.status === 200 && c1.body.points === before + (easy === 1 ? 150 : 200) && c1.body.challenges.includes(easy), "a finished challenge pays once");
+    const c2 = await call("POST", "/v1/me/challenge", { id: easy }, T);
+    check(c2.status === 200 && c2.body.points === c1.body.points, "claiming again pays nothing");
+    check(c1.body.history[0].reason.startsWith("Weekly challenge: "), "challenge shows in history");
+  }
+}
 console.log(fails ? `FAILED ${fails}/${n}` : `api: all ${n} checks passed`);
 process.exit(fails ? 1 : 0);
