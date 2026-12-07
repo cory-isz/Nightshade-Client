@@ -231,12 +231,47 @@ public final class ProfileManager {
       }
    }
 
+   /** The base64 part of a profile code found anywhere in the text (chat messages, line breaks, standard or URL-safe alphabet), or null. */
+   @Nullable
+   static String codeBody(String text) {
+      if (text == null) {
+         return null;
+      }
+
+      int at = text.toUpperCase(Locale.ROOT).indexOf("NSPROF1:");
+      if (at < 0) {
+         return null;
+      }
+
+      StringBuilder out = new StringBuilder();
+
+      for (char c : text.substring(at + "NSPROF1:".length()).toCharArray()) {
+         if (Character.isLetterOrDigit(c) && c < 128 || c == '-' || c == '_') {
+            out.append(c);
+         } else if (c == '+') {
+            out.append('-');
+         } else if (c == '/') {
+            out.append('_');
+         } else if (!Character.isWhitespace(c) && c != '=') {
+            break;
+         }
+      }
+
+      return out.length() == 0 ? null : out.toString();
+   }
+
    public ProfileManager.Imported importCode(String text) {
-      if (text != null && text.trim().startsWith("NSPROF1:")) {
+      String body = codeBody(text);
+      if (body != null) {
          JsonObject json;
          try {
             label100: {
-               byte[] packed = Base64.getUrlDecoder().decode(text.trim().substring("NSPROF1:".length()).replaceAll("\\s", ""));
+               byte[] packed = Base64.getUrlDecoder().decode(body);
+               if (packed.length > 0 && packed[0] == '{') {
+                  // very early codes were plain JSON with no compression
+                  json = JsonParser.parseString(new String(packed, StandardCharsets.UTF_8)).getAsJsonObject();
+                  break label100;
+               }
 
                ProfileManager.Imported i;
                try (GZIPInputStream gz = new GZIPInputStream(new ByteArrayInputStream(packed))) {

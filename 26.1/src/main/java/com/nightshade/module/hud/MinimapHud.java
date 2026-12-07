@@ -328,7 +328,11 @@ public final class MinimapHud extends HudModule {
 
          EffectProbe.hit("Minimap");
       } else {
-         RenderUtil.roundedRect(ctx, 0, 0, s, s, circle ? s / 2 : 4, ColorUtil.withAlpha(Theme.BACKGROUND, 192));
+         if (circle) {
+            RenderUtil.roundedRect(ctx, 0, 0, s, s, s / 2, ColorUtil.withAlpha(Theme.BACKGROUND, 192));
+         } else {
+            panel(ctx, 0, 0, s, s, this.backgroundColor.argb());
+         }
          Fonts.drawCentered(ctx, preview ? "Minimap" : "Loading map...", s / 2, s / 2 - 4, Theme.TEXT_MUTED, false);
       }
    }

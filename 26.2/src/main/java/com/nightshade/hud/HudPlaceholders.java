@@ -30,7 +30,9 @@ public final class HudPlaceholders {
    }
 
    private static String ping(Minecraft mc) {
-      if (mc.getConnection() != null && mc.player != null) {
+      if (mc.isLocalServer()) {
+         return "SP"; // same as the FPS/Ping HUD; "0 ms" looked broken in singleplayer
+      } else if (mc.getConnection() != null && mc.player != null) {
          PlayerInfo info = mc.getConnection().getPlayerInfo(mc.player.getUUID());
          return info == null ? "0" : Integer.toString(Math.max(0, info.getLatency()));
       } else {
@@ -64,6 +66,10 @@ public final class HudPlaceholders {
 
                   out.append(v);
                   i = end + 1;
+                  if ("SP".equals(v) && text.startsWith(" ms", i)) {
+                     i += 3;
+                  }
+
                   continue;
                }
             }

@@ -136,7 +136,7 @@ public final class CooldownHud extends HudModule {
          int x = 4 + (this.vertical() ? 0 : i * (this.cellWidth() + 4));
          int y = 4 + (this.vertical() ? i * 20 : 0);
          context.renderItem(stack, x, y);
-         Fonts.draw(context, label, x + 20, y + 4, this.textColor.argb(), this.textShadow.get());
+         Fonts.draw(context, label, x + 20, y + 4, this.textColor.argb(), this.shadow());
          if (this.showBar.get()) {
             RenderUtil.rect(context, x, y + 16, x + 16, y + 17, Integer.MIN_VALUE);
             RenderUtil.rect(context, x, y + 16, x + Math.round(16.0F * left), y + 17, Theme.accent());

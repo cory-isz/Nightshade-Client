@@ -100,6 +100,6 @@ public final class ReachDisplay extends HudModule {
    protected void renderElement(GuiGraphicsExtractor context, float tickDelta, boolean preview) {
       this.drawBackground(context, this.getWidth(), this.getHeight());
       String text = preview && this.reach < 0.0 ? "Reach: 2.87" : this.text();
-      Fonts.draw(context, text, 4, 4, this.textColor.argb(), this.textShadow.get());
+      Fonts.draw(context, text, 4, 4, this.textColor.argb(), this.shadow());
    }
 }

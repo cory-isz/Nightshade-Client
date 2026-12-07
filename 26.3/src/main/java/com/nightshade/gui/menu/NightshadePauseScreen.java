@@ -124,6 +124,9 @@ public final class NightshadePauseScreen extends NsMenuScreen {
          )
       );
       list.add(
+         new NightshadePauseScreen.Row("packs", "Resource Packs", "", PixelIcons.MENU_MODS, () -> this.minecraft.gui.setScreen(new PacksScreen(this)), true, false)
+      );
+      list.add(
          new NightshadePauseScreen.Row(
             "mods", "Mods", MOD_COUNT + " installed", PixelIcons.MENU_MODS, () -> this.minecraft.gui.setScreen(new ModManagerScreen(this)), true, false
          )

@@ -28,7 +28,6 @@ import net.minecraft.client.gui.screens.options.SkinCustomizationScreen;
 import net.minecraft.client.gui.screens.options.SoundOptionsScreen;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
 import net.minecraft.client.gui.screens.options.controls.ControlsScreen;
-import net.minecraft.client.gui.screens.packs.PackSelectionScreen;
 import net.minecraft.client.gui.screens.telemetry.TelemetryInfoScreen;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -129,12 +128,9 @@ public final class NightshadeOptionsScreen extends NsMenuScreen {
             new MenuTiles.Tile(
                "packs",
                "Resource Packs",
-               "Turn resource packs on and off",
+               "Search, favourites, folders and pack sets",
                PixelIcons.MENU_MODS,
-               () -> this.open(new PackSelectionScreen(this.minecraft.getResourcePackRepository(), repo -> {
-                  o.updateResourcePacks(repo);
-                  this.minecraft.gui.setScreen(this);
-               }, this.minecraft.getResourcePackDirectory(), Component.translatable("resourcePack.title"))),
+               () -> this.open(new PacksScreen(this)),
                true,
                false
             )
