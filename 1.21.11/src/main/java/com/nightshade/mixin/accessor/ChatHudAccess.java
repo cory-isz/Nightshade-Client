@@ -12,6 +12,12 @@ public interface ChatHudAccess {
    @Accessor("field_2061")
    List<GuiMessage> nightshade$getMessages();
 
+   @Accessor("field_2064")
+   List<GuiMessage.Line> nightshade$getLines();
+
+   @Accessor("field_2066")
+   int nightshade$getScroll();
+
    @Invoker("method_44813")
    void nightshade$refresh();
 }

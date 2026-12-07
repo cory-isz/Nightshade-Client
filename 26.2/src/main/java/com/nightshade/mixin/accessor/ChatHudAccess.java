@@ -12,6 +12,12 @@ public interface ChatHudAccess {
    @Accessor("allMessages")
    List<GuiMessage> nightshade$getMessages();
 
+   @Accessor("trimmedMessages")
+   List<GuiMessage.Line> nightshade$getLines();
+
+   @Accessor("chatScrollbarPos")
+   int nightshade$getScroll();
+
    @Invoker("refreshTrimmedMessages")
    void nightshade$refresh();
 }

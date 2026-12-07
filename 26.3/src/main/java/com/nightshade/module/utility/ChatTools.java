@@ -37,6 +37,12 @@ public final class ChatTools extends Module {
    private final NumberSetting history = this.add(
       new NumberSetting("Chat History", "How many messages chat keeps (vanilla keeps 100)", 500.0, 100.0, 2000.0, 100.0, "")
    );
+   private final BooleanSetting tabs = this.add(
+      new BooleanSetting("Chat Tabs", "All, Party, Private and Server tabs above the chat box, with unread counts", true)
+   );
+   private final BooleanSetting keep = this.add(
+      new BooleanSetting("Keep Chat On Rejoin", "Bring back your chat from last time when you rejoin a server", true)
+   );
    private long lastPing;
    private String lastRaw;
    private int count;
@@ -63,6 +69,16 @@ public final class ChatTools extends Module {
 
    public static void openSearch() {
       mc.gui.setScreen(new ChatSearchScreen(mc.gui.screen()));
+   }
+
+   public static boolean tabsOn() {
+      ChatTools module = active;
+      return module != null && module.tabs.get();
+   }
+
+   public static boolean keepOnRejoin() {
+      ChatTools module = active;
+      return module != null && module.keep.get();
    }
 
    public static int historyLimit() {

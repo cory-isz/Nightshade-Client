@@ -108,6 +108,7 @@ public final class ClientManager {
          Wardrobe.tick(client);
          ServerWatch.tick(client);
          Friends.tick(client);
+         com.nightshade.module.utility.ChatTabs.tick(client);
          RecentGames.tick(client);
       });
       HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("nightshade", "hud"), (context, tickCounter) -> {
@@ -142,6 +143,7 @@ public final class ClientManager {
       });
       ClientLifecycleEvents.CLIENT_STOPPING.register((ClientStopping)client -> this.shutdown());
       TitleScreenBadge.register();
+      com.nightshade.module.utility.ChatTabs.register();
       ScreenTransitions.register();
    }
 

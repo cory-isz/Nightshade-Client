@@ -1,16 +1,20 @@
 package com.nightshade.mixin;
 
 import com.nightshade.module.pvp.AutoGG;
+import com.nightshade.module.utility.ChatTabs;
 import com.nightshade.module.utility.ChatTimestamps;
 import com.nightshade.module.utility.ChatTools;
 import com.nightshade.module.utility.NickHider;
+import net.minecraft.client.GuiMessage;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin({ChatComponent.class})
 public abstract class ChatHudMixin {
@@ -22,7 +26,22 @@ public abstract class ChatHudMixin {
    )
    private Component nightshade$timestamp(Component message) {
       AutoGG.onChat(message);
-      return ChatTimestamps.decorate(ChatTools.mention(ChatTools.stack((ChatComponent)(Object)this, NickHider.chat(message))));
+      Component hidden = NickHider.chat(message);
+      Component shown = ChatTimestamps.decorate(ChatTools.mention(ChatTools.stack((ChatComponent)(Object)this, hidden)));
+      ChatTabs.tag(hidden, shown);
+      return shown;
+   }
+
+   @Inject(method = {"method_1815"}, at = @At("HEAD"), cancellable = true)
+   private void nightshade$tabFilter(GuiMessage message, CallbackInfo ci) {
+      if (!ChatTabs.shows(message.content())) {
+         ci.cancel();
+      }
+   }
+
+   @Inject(method = {"method_1808"}, at = @At("HEAD"))
+   private void nightshade$keepOnRejoin(boolean clearSentHistory, CallbackInfo ci) {
+      ChatTabs.beforeClear((ChatComponent)(Object)this, clearSentHistory);
    }
 
    @ModifyConstant(

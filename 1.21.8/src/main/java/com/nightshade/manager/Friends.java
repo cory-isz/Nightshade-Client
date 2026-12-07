@@ -27,6 +27,9 @@ public final class Friends {
    private static Friends.Data data;
    private static final Set<String> present = new LinkedHashSet<>();
    private static boolean connected;
+   private static final java.util.Map<String, Long> lastSeen = new java.util.HashMap<>();
+   private static final List<String> joinBatch = new ArrayList<>();
+   private static long joinWindowEnds;
    private static int tickCounter;
    public static volatile String lastNoticeForTest;
    public static final Set<String> extraOnlineForTest = new LinkedHashSet<>();
@@ -143,6 +146,7 @@ public final class Friends {
          if (!now) {
             connected = false;
             present.clear();
+            joinBatch.clear();
          } else {
             check(!connected);
             connected = true;
@@ -162,19 +166,38 @@ public final class Friends {
          }
       }
 
-      present.retainAll(here);
-
-      for (String a : arrived) {
-         present.add(key(a));
+      long now = System.currentTimeMillis();
+      for (String k : present) {
+         if (!here.contains(k)) {
+            lastSeen.put(k, now);
+         }
       }
 
-      if (!arrived.isEmpty()) {
-         if (joined) {
-            notice("Friends", (arrived.size() == 1 ? arrived.get(0) + " is" : String.join(", ", arrived) + " are") + " on this server");
-         } else {
-            for (String a : arrived) {
-               notice("Friends", a + " joined the server");
-            }
+      present.retainAll(here);
+      if (joined) {
+         // the tab list fills in over a few seconds after joining: collect those into one notice
+         joinWindowEnds = now + 8000L;
+      }
+
+      List<String> fresh = new ArrayList<>();
+      for (String a : arrived) {
+         present.add(key(a));
+         Long gone = lastSeen.remove(key(a));
+         if (gone == null || now - gone > 60000L) {
+            fresh.add(a); // a friend who flickered out of the tab list for under a minute isn't news
+         }
+      }
+
+      if (now < joinWindowEnds) {
+         joinBatch.addAll(fresh);
+      } else {
+         if (!joinBatch.isEmpty()) {
+            notice("Friends", (joinBatch.size() == 1 ? joinBatch.get(0) + " is" : String.join(", ", joinBatch) + " are") + " on this server");
+            joinBatch.clear();
+         }
+
+         if (!fresh.isEmpty()) {
+            notice("Friends", String.join(", ", fresh) + " joined the server");
          }
       }
    }
@@ -194,6 +217,9 @@ public final class Friends {
 
    public static synchronized void resetPresenceForTest() {
       present.clear();
+      joinBatch.clear();
+      lastSeen.clear();
+      joinWindowEnds = 0L;
       connected = false;
    }
 
