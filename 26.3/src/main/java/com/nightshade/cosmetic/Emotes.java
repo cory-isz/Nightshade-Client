@@ -33,6 +33,7 @@ public final class Emotes {
       Player p = mc.player;
       if (p != null) {
          current = e;
+         PetMood.emoteStarted(e);
          startedAt = System.currentTimeMillis();
          endingAt = 0L;
          startPos = p.position();
@@ -141,6 +142,30 @@ public final class Emotes {
                pose(leftLeg, w, -1.45F, -0.18F, -0.05F);
                pose(rightArm, w, -0.55F, 0.0F, 0.15F);
                pose(leftArm, w, -0.55F, 0.0F, -0.15F);
+               break;
+            case DANCE:
+               float d = (float)Math.sin(t * 0.38F);
+               float d2 = (float)Math.sin(t * 0.76F);
+               pose(rightArm, w, -2.5F + d * 0.45F, 0.0F, 0.45F);
+               pose(leftArm, w, -0.6F - d * 0.45F, 0.0F, -0.35F);
+               pose(body, w, 0.0F, d * 0.18F, 0.0F);
+               pose(head, w, -0.05F, d * 0.25F, d2 * 0.12F);
+               pose(rightLeg, w, Math.max(0.0F, d) * -0.6F, 0.0F, 0.06F);
+               pose(leftLeg, w, Math.max(0.0F, -d) * -0.6F, 0.0F, -0.06F);
+               break;
+            case BOW:
+               // bend at the waist like crouching does (body tilts, head and arms drop with it), hold, then come back up
+               float k = w * Math.min(1.0F, t / 7.0F) * Math.min(1.0F, Math.max(0.0F, (e.seconds * 20.0F - t) / 7.0F));
+               pose(body, k, 0.6F, 0.0F, 0.0F);
+               pose(head, k, 0.45F, 0.0F, 0.0F);
+               pose(rightArm, k, -0.5F, 0.6F, 0.0F);
+               pose(leftArm, k, 0.75F, 0.0F, -0.1F);
+               head.y += 4.6F * k;
+               body.y += 3.4F * k;
+               rightArm.y += 3.4F * k;
+               leftArm.y += 3.4F * k;
+               rightLeg.z += 4.0F * k;
+               leftLeg.z += 4.0F * k;
          }
       }
    }
@@ -159,7 +184,9 @@ public final class Emotes {
       FACEPALM("Facepalm", 2.6F),
       SALUTE("Salute", 2.4F),
       SHRUG("Shrug", 2.2F),
-      SIT("Sit", 0.0F);
+      SIT("Sit", 0.0F),
+      DANCE("Dance", 5.0F),
+      BOW("Bow", 2.2F);
 
       public final String label;
       public final float seconds;

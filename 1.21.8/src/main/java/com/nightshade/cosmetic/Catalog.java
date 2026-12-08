@@ -214,6 +214,13 @@ public final class Catalog {
       companion("pet_book", "Spell Book", Catalog.Tier.LEGENDARY, 2500, "An open book with runes circling it");
       companion("pet_crystal", "Floating Crystal", Catalog.Tier.LEGENDARY, 2500, "A spinning crystal with orbiting shards");
       companion("pet_dragon", "Baby Dragon", Catalog.Tier.MYTHIC, 6000, "A little dragon that flaps along beside you");
+      // 1.49 (kept at the end: the shop rotation follows this order, and the server has the same list)
+      wing("copper", "Copper Wings", Catalog.Tier.COMMON, 300, "Burnished copper feathers turning green at the tips");
+      wing("spectral", "Spectral Wings", Catalog.Tier.LEGENDARY, 2500, "Pale ghostly feathers with glowing tips");
+      cape("cape_tide", "Tidal Cape", Catalog.Tier.RARE, 900, "Deep blue water with glowing waves rolling down");
+      cape("cape_runes", "Rune Cape", Catalog.Tier.LEGENDARY, 2500, "Dark stone carved with glowing violet runes");
+      hat("beret", "Beret", Catalog.Tier.COMMON, 300, "A soft red beret worn at an angle");
+      hat("jester", "Jester Hat", Catalog.Tier.RARE, 900, "Two floppy points with jingling gold bells");
    }
 
    public static enum Category {

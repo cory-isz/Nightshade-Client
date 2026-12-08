@@ -157,6 +157,29 @@ public final class KeybindManager {
       }
    }
 
+   /** A Minecraft or other-mod control on the same key, by its shown name, or null. */
+   public String gameConflict(Keybind bind) {
+      if (bind.isBound() && this.mc.options != null) {
+         com.mojang.blaze3d.platform.InputConstants.Type t = bind.type() == Keybind.Type.MOUSE
+            ? com.mojang.blaze3d.platform.InputConstants.Type.MOUSE
+            : com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM;
+         for (net.minecraft.client.KeyMapping km : this.mc.options.keyMappings) {
+            // F3 debug shortcuts (key.debug.*) only fire while F3 is held, so they don't clash
+            if (!km.getName().startsWith("key.debug.") && com.nightshade.input.KeyState.isBoundTo(km, t, bind.code())) {
+               return net.minecraft.network.chat.Component.translatable(km.getName()).getString();
+            }
+         }
+      }
+
+      return null;
+   }
+
+   /** What else uses this module's key (another module first, then a game control), or null. */
+   public String conflictName(Module module) {
+      List<Module> c = this.getConflicts(module);
+      return !c.isEmpty() ? c.get(0).getName() : this.gameConflict(module.getKeybind());
+   }
+
    public List<Module> assign(Module module, Keybind bind) {
       Keybind target = bind == null ? Keybind.NONE : bind;
       List<Module> conflicts = this.getConflicts(module, target);

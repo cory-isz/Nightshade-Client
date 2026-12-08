@@ -21,6 +21,38 @@ public final class PetMood {
    private PetMood() {
    }
 
+   private static long spinAt;
+   private static long bowAt;
+
+   /** Pet tricks: your pet reacts to the emote you play. */
+   public static void emoteStarted(Emotes.Emote e) {
+      long now = System.currentTimeMillis();
+      switch (e) {
+         case WAVE, SALUTE -> spinAt = now;
+         case CHEER, CLAP, DAB -> cheerAt = now;
+         case BOW -> bowAt = now;
+         default -> {
+         }
+      }
+   }
+
+   /** A full turn when you wave or salute. */
+   public static float trickSpin() {
+      float t = (float)(System.currentTimeMillis() - spinAt) / 800.0F;
+      return t >= 0.0F && t < 1.0F ? 360.0F * ease(t) : 0.0F;
+   }
+
+   /** Bows back (degrees of forward tilt) when you bow. */
+   public static float trickBow() {
+      float t = (float)(System.currentTimeMillis() - bowAt) / 1600.0F;
+      return t >= 0.0F && t < 1.0F ? (float)Math.sin(t * Math.PI) * 35.0F : 0.0F;
+   }
+
+   /** Bounces to the beat while you dance. */
+   public static float trickDance() {
+      return Emotes.current() == Emotes.Emote.DANCE ? (float)Math.abs(Math.sin(System.currentTimeMillis() * 0.0075)) * 0.14F : 0.0F;
+   }
+
    public static void cheer() {
       cheerAt = System.currentTimeMillis();
    }

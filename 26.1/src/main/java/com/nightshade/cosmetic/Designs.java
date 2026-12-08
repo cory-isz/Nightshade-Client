@@ -516,6 +516,40 @@ public final class Designs {
 
             glow.set(3, 12, -1);
             break;
+         case "tide":
+            fill(g, 0xFF0E2A5C, 0xFF061633, 16);
+            glow = new VoxelModel.Grid(10, 17);
+
+            for (int band = 0; band < 3; band++) {
+               for (int x = 0; x < 10; x++) {
+                  int y = 2 + band * 5 + (int)Math.round(Math.sin(x * 0.9 + band * 1.7) * 1.2);
+                  glow.set(x, y, mix(0xFF9FF4FF, 0xFF4FC3E8, band / 2.0F));
+                  if (y + 1 < 16) {
+                     g.set(x, y + 1, 0xFF1E5A94);
+                  }
+               }
+            }
+            break;
+         case "runes":
+            for (int y = 0; y < 16; y++) {
+               for (int x = 0; x < 10; x++) {
+                  g.set(x, y, hash(x, y, 13) % 6 == 0 ? 0xFF2A2834 : mix(0xFF22202C, 0xFF14121A, y / 15.0F));
+               }
+            }
+
+            border(g, 0xFF3A3648, 16);
+            glow = new VoxelModel.Grid(10, 17);
+            // three small runes, each a few strokes
+            int[][] runes = new int[][]{
+               {3, 2}, {3, 3}, {3, 4}, {3, 5}, {4, 3}, {5, 2},
+               {6, 7}, {5, 8}, {6, 9}, {5, 10}, {4, 8}, {4, 10},
+               {3, 12}, {4, 13}, {5, 14}, {6, 13}, {7, 12}, {5, 12}
+            };
+
+            for (int[] r : runes) {
+               glow.set(r[0], r[1], 0xFFB57BFF);
+            }
+            break;
          case "checker":
             for (int y = 0; y < 16; y++) {
                for (int x = 0; x < 10; x++) {

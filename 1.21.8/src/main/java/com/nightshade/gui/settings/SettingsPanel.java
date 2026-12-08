@@ -180,7 +180,8 @@ public final class SettingsPanel {
       );
       int bindW = GuiDraw.pillWidth(bind);
       int bindX = clearX - bindW - 4;
-      boolean conflict = !binding && !NightshadeClient.client().keybinds().getConflicts(this.module).isEmpty();
+      String clash = binding ? null : NightshadeClient.client().keybinds().conflictName(this.module);
+      boolean conflict = clash != null;
       GuiDraw.pill(
          ctx,
          bindX,
@@ -192,7 +193,7 @@ public final class SettingsPanel {
          binding ? Theme.SELECTED : Theme.SWITCH_OFF
       );
       if (conflict) {
-         String note = "Shared with " + NightshadeClient.client().keybinds().getConflicts(this.module).get(0).getName();
+         String note = "Shared with " + clash;
          Fonts.draw(ctx, Fonts.trim(note, Math.max(10, bindX - this.x - 60)), this.x + 52, rowY + 6, -14249, false);
       }
 

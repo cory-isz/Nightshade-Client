@@ -416,6 +416,26 @@ public final class Hats {
             h.add(b);
             break;
          }
+         case "beret": {
+            VoxelModel.Builder b = nb();
+            dome(b, 1.5, -15.0, -0.5, 9.8, 3.6, 9.4, Shapes.shaded(0xFFB3262E, -19.0, -15.0));
+            Shapes.cylinder(b, 0.0, 0.0, -16, -15, 8.6, 0.8, Shapes.solid(0xFF8C1C22));
+            Shapes.cylinder(b, 1.5, -0.5, -20, -18, 0.9, 0.0, Shapes.solid(0xFF8C1C22));
+            h.add(b);
+            break;
+         }
+         case "jester": {
+            VoxelModel.Builder b = nb();
+            Shapes.cylinder(b, 0.0, 0.0, -18, -15, 8.8, 1.0, Shapes.solid(0xFFE0B040));
+            dome(b, 0.0, -16.0, 0.0, 8.0, 3.0, 8.0, Shapes.solid(0xFF6A2C9A));
+            Shapes.curve(b, new double[][]{{-3.0, -18.0, 0.0}, {-8.0, -26.0, 0.0}, {-14.0, -26.0, 0.0}, {-17.0, -20.0, 0.0}}, 3.0, 1.0, Shapes.shaded(0xFF6A2C9A, -26.0, -18.0));
+            Shapes.curve(b, new double[][]{{3.0, -18.0, 0.0}, {8.0, -26.0, 0.0}, {14.0, -26.0, 0.0}, {17.0, -20.0, 0.0}}, 3.0, 1.0, Shapes.shaded(0xFF2E8A4A, -26.0, -18.0));
+            VoxelModel.Builder bells = nb();
+            Shapes.sphere(bells, -17.0, -19.0, 0.0, 1.6, Shapes.solid(0xFFFFD45A));
+            Shapes.sphere(bells, 17.0, -19.0, 0.0, 1.6, Shapes.solid(0xFFFFD45A));
+            h.add(b).add(bells);
+            break;
+         }
          case "star_crown": {
             VoxelModel.Builder ring = nb();
             Shapes.torus(ring, 0.0, -18.0, 0.0, 8.8, 0.8, (xx, y, zx) -> Shapes.mix(-3408, -14249, (Math.atan2(zx, xx) + Math.PI) / (Math.PI * 2)));

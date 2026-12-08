@@ -1027,6 +1027,29 @@ public final class WingDesigns {
                .sparkle(-45747, 60),
             null
          );
+         case "copper" -> feathered(
+            new WingDesigns.Feathers(
+               new int[]{0xFF5A2E16, 0xFFB0643A, 0xFF62B89C},
+               new int[]{0xFF5A2E16, 0xFFC0744A, 0xFF7FC6AA},
+               new int[]{0xFF4E2814, 0xFFCC8656, 0xFFE2A272},
+               0xFF3E2010,
+               0xFF4E2814
+            ),
+            null
+         );
+         case "spectral" -> feathered(
+            new WingDesigns.Feathers(
+                  new int[]{0xFF1C3640, 0xFF5CC4CC, 0xFFD2FFFF},
+                  new int[]{0xFF1C3640, 0xFF6ED0D6, 0xFFE0FFFF},
+                  new int[]{0xFF183038, 0xFF8ADCE0, 0xFFF0FFFF},
+                  0xFF9AE6EA,
+                  0xFF183038
+               )
+               .angelic()
+               .glowTips()
+               .sparkle(0xFFC8FFFF, 25),
+            null
+         );
          case "bee" -> bee();
          case "void" -> membrane(-15857128, -14016950, -15594462, -4745985, false);
          case "dragon" -> membrane(-14018030, -9795014, -13743582, 0, true);

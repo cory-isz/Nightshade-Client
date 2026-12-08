@@ -562,7 +562,7 @@ public final class WardrobeScreen extends NsMenuScreen {
          return LocalSkin.apply(this.minecraft.player.getSkin());
       } else {
          try {
-            return NightshadeClient.client().accounts().skin(NightshadeClient.client().accounts().active());
+            return LocalSkin.apply(NightshadeClient.client().accounts().skin(NightshadeClient.client().accounts().active()));
          } catch (RuntimeException var2) {
             return DefaultPlayerSkin.get(this.minecraft.getUser().getProfileId());
          }

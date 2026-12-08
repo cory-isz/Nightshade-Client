@@ -193,7 +193,7 @@ public final class ModuleCard {
             int cx = this.chipX(binding);
             int cw = this.chipW(binding);
             boolean chipHover = interactive && RenderUtil.isHovered(mouseX, mouseY, cx, this.chipY(), cx + cw, this.chipY() + 11);
-            boolean conflict = !binding && !NightshadeClient.client().keybinds().getConflicts(this.module).isEmpty();
+            boolean conflict = !binding && NightshadeClient.client().keybinds().conflictName(this.module) != null;
             float a = bound || binding ? 1.0F : hp;
             RenderUtil.roundedRect(
                ctx, cx, this.chipY(), cx + cw, this.chipY() + 11, 3,
@@ -220,9 +220,8 @@ public final class ModuleCard {
       if (!this.isHovered(mouseX, mouseY)) {
          return null;
       } else if (RenderUtil.isHovered(mouseX, mouseY, this.chipX(false), this.chipY(), this.chipX(false) + this.chipW(false), this.chipY() + 11)) {
-         return !NightshadeClient.client().keybinds().getConflicts(this.module).isEmpty()
-            ? "Also bound to: " + NightshadeClient.client().keybinds().getConflicts(this.module).get(0).getName()
-            : "Click to set a key";
+         String clash = NightshadeClient.client().keybinds().conflictName(this.module);
+         return clash != null ? "Also bound to: " + clash : "Click to set a key";
       } else if (RenderUtil.isHovered(mouseX, mouseY, this.gearX() - 3, this.y + 3, this.x + this.w - 2, this.y + 17)) {
          return "Settings";
       } else {

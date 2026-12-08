@@ -305,8 +305,8 @@ public final class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerMo
       if (!preview) {
          PetMood.update();
          sleep = PetMood.sleep();
-         hop = PetMood.cheerHop();
-         spin = PetMood.hurtSpin();
+         hop = PetMood.cheerHop() + PetMood.trickDance();
+         spin = PetMood.hurtSpin() + PetMood.trickSpin();
          recoil = PetMood.hurtRecoil();
          trail = CapeSway.trail();
          move = PetMood.move();
@@ -326,6 +326,10 @@ public final class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerMo
       float trailY = ground ? 0.0F : -vy * 0.25F;
       pose.translate(-0.78F, ground ? 1.5F - gm.ground * gm.scale / 16.0F - hop : -0.5F + bob + 0.2F * sleep - hop + trailY, 0.12F + recoil + (ground ? 0.0F : 0.18F * move));
       pose.rotate(Axis.YP.rotationDegrees((float)Math.sin(t * 0.03F) * 18.0F * (1.0F - sleep) * (1.0F - 0.7F * move) + spin));
+      if (!preview) {
+         pose.rotate(Axis.XP.rotationDegrees(PetMood.trickBow()));
+      }
+
       if (!ground) {
          pose.rotate(Axis.XP.rotationDegrees(-14.0F * move + 10.0F * vy));
          pose.rotate(Axis.ZP.rotationDegrees((float)Math.sin(t * 0.05F) * 4.0F + 22.0F * sleep));

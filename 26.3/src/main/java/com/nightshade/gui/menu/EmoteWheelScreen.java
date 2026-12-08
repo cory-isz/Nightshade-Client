@@ -116,14 +116,14 @@ public final class EmoteWheelScreen extends NsScreen {
          ctx.pose().pushMatrix();
          ctx.pose().translate(ixx, iy);
          int tint = ColorUtil.lerp(-3555866, -1, this.glow[ix]);
-         ctx.blit(RenderPipelines.GUI_TEXTURED, ICONS, -size / 2, -size / 2, ix * 64.0F, 0.0F, size, size, 64, 64, 512, 64, ColorUtil.withAlpha(tint, alpha));
+         ctx.blit(RenderPipelines.GUI_TEXTURED, ICONS, -size / 2, -size / 2, ix * 64.0F, 0.0F, size, size, 64, 64, EMOTES.length * 64, 64, ColorUtil.withAlpha(tint, alpha));
          ctx.pose().popMatrix();
       }
 
       int cr = Math.round(h * 0.36F * 0.94F);
       ctx.blit(RenderPipelines.GUI_TEXTURED, CENTER, -cr, -cr, 0.0F, 0.0F, cr * 2, cr * 2, 256, 256, 256, 256, ColorUtil.withAlpha(-1, alpha));
       String title = this.hovered >= 0 ? EMOTES[this.hovered].label : (Emotes.playing() ? Emotes.current().label : "Emotes");
-      String sub = this.hovered >= 0 ? this.hovered + 1 + "  ·  click" : (Emotes.playing() ? "playing" : "pick one");
+      String sub = this.hovered >= 0 ? (this.hovered + 1) % 10 + "  ·  click" : (Emotes.playing() ? "playing" : "pick one");
       ctx.pose().pushMatrix();
       float ts = Math.min(1.5F, cr * 1.6F / Math.max(1, Fonts.width(title)));
       ctx.pose().scale(ts, ts);
@@ -131,7 +131,7 @@ public final class EmoteWheelScreen extends NsScreen {
       ctx.pose().popMatrix();
       Fonts.drawCentered(ctx, Fonts.trim(sub, cr * 2 - 8), 0, Math.round(cr * 0.28F), ColorUtil.withAlpha(Theme.TEXT_DIM, alpha), false);
       ctx.pose().popMatrix();
-      String hint = "Click, press 1-8, or hold the key and let go  ·  only you see emotes  ·  Esc to close";
+      String hint = "Click, press 1-9 or 0, or hold the key and let go  ·  only you see emotes  ·  Esc to close";
       Fonts.drawCentered(
          ctx,
          Fonts.trim(hint, this.width - 16),
@@ -167,8 +167,10 @@ public final class EmoteWheelScreen extends NsScreen {
 
    @Override
    protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
-      if (keyCode >= 30 && keyCode <= 37) {
-         this.pick(keyCode - 30);
+      // 1-9, then 0 for the tenth
+      int slot = keyCode == 39 ? 9 : keyCode - 30;
+      if (slot >= 0 && slot < EMOTES.length && slot <= 9) {
+         this.pick(slot);
          return true;
       } else {
          return false;
