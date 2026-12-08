@@ -6,6 +6,7 @@ import com.nightshade.module.setting.BooleanSetting;
 import com.nightshade.module.setting.NumberSetting;
 import com.nightshade.util.EffectProbe;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ChatScreen;
 
 public final class MenuFpsCap extends Module {
    private static volatile MenuFpsCap instance;
@@ -31,8 +32,14 @@ public final class MenuFpsCap extends Module {
       MenuFpsCap m = instance;
       Minecraft mc = Minecraft.getInstance();
       if (m != null && mc.screen != null && (mc.level == null || m.inGameScreens.get())) {
+         if (mc.screen instanceof ChatScreen) {
+            return current;
+         }
+
          EffectProbe.hit("Menu FPS Cap");
-         return Math.min(current, m.cap.intValue());
+         int cap = m.cap.intValue();
+         // vanilla pins out-of-world menus to 60, so caps above 60 used to do nothing there
+         return mc.level == null && current == 60 ? Math.min(cap, (Integer)mc.options.framerateLimit().get()) : Math.min(current, cap);
       } else {
          return current;
       }

@@ -1,5 +1,6 @@
 package com.nightshade.module.performance;
 
+import com.nightshade.manager.Friends;
 import com.nightshade.module.Module;
 import com.nightshade.module.ModuleCategory;
 import com.nightshade.module.setting.BooleanSetting;
@@ -102,6 +103,8 @@ public final class EntityCulling extends Module {
       if (module == null || mc.level == null || entity == mc.getCameraEntity() || entity == mc.player) {
          return false;
       } else if (entity.hasCustomName() && entity.isCustomNameVisible()) {
+         return false;
+      } else if (entity instanceof Player && Friends.isFriend(entity.getName().getString())) {
          return false;
       } else if ((!(entity instanceof Player) || module.players.get())
          && !entity.isCurrentlyGlowing()

@@ -42,7 +42,10 @@ public final class SmartPreset {
    }
 
    public static SmartPreset.Tier recommend(SmartPreset.Tier now, double avgFps, double lowFps, int target) {
-      if (!(lowFps < target * 0.85) && !(avgFps < target)) {
+      if (avgFps < target * 0.5) {
+         // far below target: one step at a time would take several tests to get there
+         return SmartPreset.Tier.LOW_END;
+      } else if (!(lowFps < target * 0.85) && !(avgFps < target)) {
          return lowFps >= target * 1.6 ? now.nicer() : now;
       } else {
          return now.lighter();
@@ -60,8 +63,13 @@ public final class SmartPreset {
       return Files.exists(undoFile());
    }
 
+   /** Average FPS of the last test before a preset was applied, shown after the next test. 0 when there is nothing to compare. */
+   public static double beforeFps;
+
    public static boolean apply(SmartPreset.Tier t) {
       Options o = Minecraft.getInstance().options;
+      PerformancePack.Bench last = PerformancePack.latest();
+      beforeFps = last == null ? 0.0 : last.fps();
       if (!canUndo()) {
          JsonObject saved = new JsonObject();
          saved.addProperty("renderDistance", (Number)o.renderDistance().get());
@@ -71,6 +79,9 @@ public final class SmartPreset {
          saved.addProperty("entityShadows", (Boolean)o.entityShadows().get());
          saved.addProperty("biomeBlendRadius", (Number)o.biomeBlendRadius().get());
          saved.addProperty("particles", ((ParticleStatus)o.particles().get()).name());
+         saved.addProperty("ambientOcclusion", (Boolean)o.ambientOcclusion().get());
+         saved.addProperty("mipmapLevels", (Number)o.mipmapLevels().get());
+         saved.addProperty("enableVsync", (Boolean)o.enableVsync().get());
 
          try {
             Files.createDirectories(undoFile().getParent());
@@ -88,6 +99,12 @@ public final class SmartPreset {
       o.entityShadows().set(t.shadows);
       o.biomeBlendRadius().set(t.biomeBlend);
       o.particles().set(t.particles);
+      if (t == SmartPreset.Tier.LOW_END) {
+         o.ambientOcclusion().set(false);
+         o.mipmapLevels().set(0);
+         o.enableVsync().set(false);
+      }
+
       o.save();
       return true;
    }
@@ -107,6 +124,12 @@ public final class SmartPreset {
             o.entityShadows().set(s.get("entityShadows").getAsBoolean());
             o.biomeBlendRadius().set(s.get("biomeBlendRadius").getAsInt());
             o.particles().set(ParticleStatus.valueOf(s.get("particles").getAsString()));
+            if (s.has("mipmapLevels")) {
+               o.ambientOcclusion().set(s.get("ambientOcclusion").getAsBoolean());
+               o.mipmapLevels().set(s.get("mipmapLevels").getAsInt());
+               o.enableVsync().set(s.get("enableVsync").getAsBoolean());
+            }
+
             o.save();
             Files.deleteIfExists(undoFile());
             return true;
@@ -127,7 +150,8 @@ public final class SmartPreset {
       QUALITY("Quality", 16, 12, 1.0, CloudStatus.FANCY, true, 2, ParticleStatus.ALL),
       BALANCED("Balanced", 12, 10, 1.0, CloudStatus.FAST, true, 1, ParticleStatus.ALL),
       PERFORMANCE("Performance", 8, 8, 0.75, CloudStatus.OFF, false, 1, ParticleStatus.DECREASED),
-      LOW("Low", 6, 5, 0.5, CloudStatus.OFF, false, 0, ParticleStatus.MINIMAL);
+      LOW("Low", 6, 5, 0.5, CloudStatus.OFF, false, 0, ParticleStatus.MINIMAL),
+      LOW_END("Low-end", 5, 5, 0.5, CloudStatus.OFF, false, 0, ParticleStatus.MINIMAL);
 
       public final String label;
       final int renderDistance;
@@ -159,7 +183,7 @@ public final class SmartPreset {
       }
 
       SmartPreset.Tier lighter() {
-         return this == LOW ? LOW : values()[this.ordinal() + 1];
+         return this == LOW_END ? LOW_END : values()[this.ordinal() + 1];
       }
 
       SmartPreset.Tier nicer() {

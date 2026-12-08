@@ -1,5 +1,6 @@
 package com.nightshade.gui.menu;
 
+import com.mojang.blaze3d.Blaze3D;
 import com.nightshade.NightshadeClient;
 import com.nightshade.gui.widget.NsButton;
 import com.nightshade.mods.ModrinthClient;
@@ -172,7 +173,9 @@ public final class PerformancePackScreen extends NsMenuScreen {
                   String text = Math.round(r.fps())
                      + " fps on average, 1% low "
                      + Math.round(r.low())
-                     + (gain != null ? " (" + (gain >= 0 ? "+" : "") + gain + "% vs before)" : (r.packMods() == 0 ? " - saved as your 'before' result" : ""));
+                     + (gain != null ? " (" + (gain >= 0 ? "+" : "") + gain + "% vs before)" : (r.packMods() == 0 ? " - saved as your 'before' result" : ""))
+                     + (SmartPreset.beforeFps > 0.0 ? " - was " + Math.round(SmartPreset.beforeFps) + " fps before the preset" : "");
+                  SmartPreset.beforeFps = 0.0;
                   NightshadeClient.client().notifications().success("FPS test", text);
                }
             }
@@ -220,7 +223,8 @@ public final class PerformancePackScreen extends NsMenuScreen {
       if (b != null) {
          Path f = PerformancePack.saveReport(b);
          if (f != null) {
-            NightshadeClient.client().notifications().success("FPS test", "Saved to config/nightshade/benchmarks/" + f.getFileName());
+            NightshadeClient.client().notifications().success("FPS test", "Saved " + f.getFileName() + " - opening the folder");
+            Blaze3D.openPath(f.getParent());
          } else {
             NightshadeClient.client().notifications().error("FPS test", "Couldn't save the result");
          }
@@ -249,17 +253,20 @@ public final class PerformancePackScreen extends NsMenuScreen {
          Theme.TEXT_DIM,
          false
       );
-      int rowH = 25;
+      // short windows (GUI scale 3 at 1080p) get one-line rows so the Smart preset row still fits
+      boolean compact = h < 300;
+      int rowH = compact ? 16 : 25;
       int y = this.py1 + 40;
 
       for (PerformancePack.Part p : PerformancePack.PARTS) {
          PerformancePack.State s = this.states.get(p);
          RenderUtil.roundedRect(ctx, this.px1 + 10, y, this.px2 - 10, y + rowH - 2, 5, ColorUtil.withAlpha(Theme.PANEL, 176));
-         Fonts.draw(ctx, p.name(), this.px1 + 18, y + 3, -1906960, false);
+         Fonts.draw(ctx, p.name(), this.px1 + 18, compact ? y + 4 : y + 3, -1906960, false);
          String note = this.notes.getOrDefault(p, p.what());
          String label = s == PerformancePack.State.UNAVAILABLE ? "Not out for " + PerformancePack.gameVersion() + " yet" : s.label;
          int pillW = Fonts.width(label) + 12;
-         Fonts.draw(ctx, Fonts.trim(note, this.px2 - this.px1 - pillW - 46), this.px1 + 18, y + 13, Theme.TEXT_DIM, false);
+         int noteX = compact ? this.px1 + 26 + Fonts.width(p.name()) : this.px1 + 18;
+         Fonts.draw(ctx, Fonts.trim(note, this.px2 - noteX - pillW - 28), noteX, compact ? y + 4 : y + 13, Theme.TEXT_DIM, false);
 
          int color = switch (s) {
             case LOADED -> -10754917;
@@ -269,8 +276,9 @@ public final class PerformancePackScreen extends NsMenuScreen {
             default -> Theme.TEXT_DIM;
          };
          int pillX = this.px2 - 16 - pillW;
-         RenderUtil.roundedRect(ctx, pillX, y + 5, pillX + pillW, y + rowH - 7, 4, ColorUtil.withAlpha(color, 48));
-         Fonts.drawCentered(ctx, label, pillX + pillW / 2, y + 8, color, false);
+         int pillY = compact ? y + 1 : y + 5;
+         RenderUtil.roundedRect(ctx, pillX, pillY, pillX + pillW, pillY + 12, 4, ColorUtil.withAlpha(color, 48));
+         Fonts.drawCentered(ctx, label, pillX + pillW / 2, pillY + 3, color, false);
          y += rowH;
       }
 

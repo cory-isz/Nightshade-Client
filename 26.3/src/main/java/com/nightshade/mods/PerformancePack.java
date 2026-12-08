@@ -356,7 +356,7 @@ public final class PerformancePack {
 
    public static String report(PerformancePack.Bench b) {
       StringBuilder out = new StringBuilder();
-      out.append("Nightshade FPS test (").append(b.version()).append(", Minecraft ").append(b.mc()).append(")\n");
+      out.append("Nightshade FPS test (").append(b.version() == null ? NightshadeClient.VERSION : b.version()).append(", Minecraft ").append(b.mc() == null ? gameVersion() : b.mc()).append(")\n");
       out.append("Average ")
          .append(Math.round(b.fps()))
          .append(" fps (")

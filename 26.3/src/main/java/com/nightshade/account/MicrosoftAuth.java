@@ -29,7 +29,16 @@ public final class MicrosoftAuth {
    private static final String XSTS_URL = "https://xsts.auth.xboxlive.com/xsts/authorize";
    private static final String MC_LOGIN_URL = "https://api.minecraftservices.com/authentication/login_with_xbox";
    private static final String MC_PROFILE_URL = "https://api.minecraftservices.com/minecraft/profile";
-   private final HttpClient http = Http.client(Duration.ofSeconds(15L)).build();
+   private HttpClient http;
+
+   // built on first sign-in: creating an HttpClient sets up TLS, which cost ~120 ms at start-up
+   private synchronized HttpClient http() {
+      if (this.http == null) {
+         this.http = Http.client(Duration.ofSeconds(15L)).build();
+      }
+
+      return this.http;
+   }
 
    public MicrosoftAuth.DeviceCode requestDeviceCode() throws IOException, InterruptedException, MicrosoftAuth.AuthException {
       if (CLIENT_ID.isEmpty()) {
@@ -170,7 +179,7 @@ public final class MicrosoftAuth {
                   .header("Authorization", "Bearer " + mcToken)
                   .GET()
                   .build();
-               HttpResponse<String> profileResponse = this.http.send(profileRequest, BodyHandlers.ofString());
+               HttpResponse<String> profileResponse = this.http().send(profileRequest, BodyHandlers.ofString());
                if (profileResponse.statusCode() == 404) {
                   throw new MicrosoftAuth.AuthException("This Microsoft account does not own Minecraft: Java Edition.");
                } else if (profileResponse.statusCode() != 200) {
@@ -214,7 +223,7 @@ public final class MicrosoftAuth {
          .header("Content-Type", "application/x-www-form-urlencoded")
          .POST(BodyPublishers.ofString(body))
          .build();
-      HttpResponse<String> response = this.http.send(request, BodyHandlers.ofString());
+      HttpResponse<String> response = this.http().send(request, BodyHandlers.ofString());
 
       try {
          return JsonParser.parseString(response.body()).getAsJsonObject();
@@ -233,7 +242,7 @@ public final class MicrosoftAuth {
          builder.header("Authorization", "Bearer " + bearer);
       }
 
-      return this.http.send(builder.build(), BodyHandlers.ofString());
+      return this.http().send(builder.build(), BodyHandlers.ofString());
    }
 
    private static String enc(String value) {

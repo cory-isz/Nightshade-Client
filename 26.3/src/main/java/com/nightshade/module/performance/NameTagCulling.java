@@ -1,5 +1,6 @@
 package com.nightshade.module.performance;
 
+import com.nightshade.manager.Friends;
 import com.nightshade.module.Module;
 import com.nightshade.module.ModuleCategory;
 import com.nightshade.module.setting.BooleanSetting;
@@ -36,7 +37,7 @@ public final class NameTagCulling extends Module {
    public static boolean cull(Entity entity) {
       NameTagCulling m = active;
       Minecraft mc = Minecraft.getInstance();
-      if (m != null && mc.player != null && entity != mc.player && (!m.keepPlayers.get() || !(entity instanceof Player))) {
+      if (m != null && mc.player != null && entity != mc.player && (!(entity instanceof Player) || !m.keepPlayers.get() && !Friends.isFriend(entity.getName().getString()))) {
          double d = m.distance.get();
          if (entity.distanceToSqr(mc.player) > d * d) {
             EffectProbe.hit("Name Tag Culling");

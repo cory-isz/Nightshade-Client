@@ -110,6 +110,7 @@ public final class ClientManager {
          Friends.tick(client);
          com.nightshade.module.utility.ChatTabs.tick(client);
          RecentGames.tick(client);
+         com.nightshade.mods.FirstFpsTest.tick(client);
       });
       HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("nightshade", "hud"), (context, tickCounter) -> {
          this.frameTimes.onFrame();
