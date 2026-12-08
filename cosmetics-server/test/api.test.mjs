@@ -156,5 +156,22 @@ check(snap.daily.length === 6 && snap.weekly.length === 2 && snap.daily[0].off =
     check(c1.body.history[0].reason.startsWith("Weekly challenge: "), "challenge shows in history");
   }
 }
+{ // weekly gift: needs 15 minutes, gives the item once, points if already owned
+  const GU = "9f1f7000c0ffee00c0ffee00c0ffee00";
+  const T = (await signIn(GU, "Gifted")).body.token;
+  await call("POST", "/v1/me/heartbeat", null, T);
+  const week = Math.floor((Math.floor(Date.now() / 86400000) - 4) / 7);
+  const gifts = ["party_hat", "fox_ears", "fireflies", "beanie", "pet_wisp", "headphones", "bubbles", "cape_checker"];
+  const item = gifts[((week % gifts.length) + gifts.length) % gifts.length];
+  check((await call("POST", "/v1/me/gift", null, T)).status === 409, "no gift before 15 minutes of play");
+  db.prepare("UPDATE players SET week_id = ?, week_minutes = 15 WHERE uuid = ?").run(week, GU);
+  const g1 = await call("POST", "/v1/me/gift", null, T);
+  check(g1.status === 200 && g1.body.owned.includes(item) && g1.body.gift === true, "the weekly gift is given after 15 minutes");
+  const g2 = await call("POST", "/v1/me/gift", null, T);
+  check(g2.status === 200 && g2.body.points === g1.body.points && g2.body.notes.length === 0, "the gift is given once a week");
+  db.prepare("DELETE FROM gifts WHERE uuid = ?").run(GU);
+  const g3 = await call("POST", "/v1/me/gift", null, T);
+  check(g3.status === 200 && g3.body.points === g1.body.points + 100, "owners of the gift get 100 points instead");
+}
 console.log(fails ? `FAILED ${fails}/${n}` : `api: all ${n} checks passed`);
 process.exit(fails ? 1 : 0);

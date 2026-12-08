@@ -26,6 +26,12 @@ dependencies {
 }
 
 processResources {
+    // the release notes become the in-game What's New screen
+    from("../releases/${project.version}") {
+        include "CHANGELOG-${project.version}.md"
+        rename { "whats_new.md" }
+        into "assets/nightshade"
+    }
     inputs.property "edition", edition
     inputs.property "version", project.version
     inputs.property "minecraft_range", project.minecraft_range

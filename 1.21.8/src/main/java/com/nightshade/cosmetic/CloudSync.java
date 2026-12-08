@@ -79,6 +79,7 @@ public final class CloudSync {
    public static volatile boolean pretendOnlineForTest;
    private static volatile int weekMinutes;
    private static volatile Set<Integer> challengesClaimed = Set.of();
+   private static volatile boolean giftClaimed;
    private static volatile boolean weekGoalDone;
    @Nullable
    public static volatile String webCodeForTest;
@@ -115,6 +116,14 @@ public final class CloudSync {
          b.addProperty("id", id);
          done.accept(withNotes(call("POST", "/v1/me/challenge", b)) == null);
       });
+   }
+
+   public static boolean giftClaimed() {
+      return giftClaimed;
+   }
+
+   public static void claimGift(java.util.function.Consumer<Boolean> done) {
+      WORKER.submit(() -> done.accept(withNotes(call("POST", "/v1/me/gift", new JsonObject())) == null));
    }
 
    public static int togetherToday() {
@@ -508,6 +517,8 @@ public final class CloudSync {
 
             challengesClaimed = c;
          }
+
+         giftClaimed = p.has("gift") && p.get("gift").getAsBoolean();
 
          togetherToday = p.has("togetherToday") ? p.get("togetherToday").getAsInt() : 0;
          togetherMax = p.has("togetherMax") ? p.get("togetherMax").getAsInt() : 60;

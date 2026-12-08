@@ -38,6 +38,12 @@ const CHALLENGES = [
   { name: "Play 30 minutes on a server with a friend", points: 200, min: 30 },
   { name: "Play for 1 hour in one go", points: 150, min: 60 },
 ];
+// Weekly free gift: the same list and pick as the game (Challenges.GIFTS). Anyone who plays GIFT_MINUTES that week gets it;
+// players who already own it get GIFT_POINTS instead.
+const GIFTS = ["party_hat", "fox_ears", "fireflies", "beanie", "pet_wisp", "headphones", "bubbles", "cape_checker"];
+const GIFT_MINUTES = 15;
+const GIFT_POINTS = 100;
+const giftOf = (week) => GIFTS[((week % GIFTS.length) + GIFTS.length) % GIFTS.length];
 const challengesOf = (week) => [week, week + 2, week + 4].map((w) => ((w % 7) + 7) % 7);
 const IMPORT_CAP = 15000;  // most a one-time import of old local progress can be worth
 const SESSION_DAYS = 30;
@@ -122,6 +128,7 @@ async function profile(env, uuid) {
     show: out ? !!out.show : true,
     history: h.results,
     challenges: (await env.DB.prepare("SELECT id FROM challenges WHERE uuid = ? AND week = ?").bind(uuid, weekOf(utcDay(Date.now()))).all()).results.map((r) => r.id),
+    gift: !!(await env.DB.prepare("SELECT 1 FROM gifts WHERE uuid = ? AND week = ?").bind(uuid, weekOf(utcDay(Date.now()))).first()),
     ...(await socialInfo(env, uuid, p)),
   };
 }
@@ -456,6 +463,28 @@ async function claimChallenge(request, env, uuid) {
   return json({ ...(await profile(env, uuid)), notes: [{ title: "Challenge done +" + c.points, text: c.name }] });
 }
 
+/** This week's free gift, once, after GIFT_MINUTES of play. */
+async function claimGift(env, uuid) {
+  const week = weekOf(utcDay(Date.now()));
+  if (await env.DB.prepare("SELECT 1 FROM gifts WHERE uuid = ? AND week = ?").bind(uuid, week).first()) return json({ ...(await profile(env, uuid)), notes: [] });
+  const p = await player(env, uuid);
+  if ((p.week_id === week ? p.week_minutes : 0) < GIFT_MINUTES) return err(409, "Play a bit more this week first");
+  const item = shop.BY_ID.get(giftOf(week));
+  if (!item) return err(404, "No gift this week");
+  const have = (await owned(env, uuid)).has(item.id);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO gifts (uuid, week, item) VALUES (?, ?, ?)").bind(uuid, week, item.id),
+    have
+      ? env.DB.prepare("UPDATE players SET points = points + ? WHERE uuid = ?").bind(GIFT_POINTS, uuid)
+      : env.DB.prepare("INSERT OR IGNORE INTO owned (uuid, item) VALUES (?, ?)").bind(uuid, item.id),
+  ]);
+  await history(env, uuid, have ? GIFT_POINTS : 0, "Weekly gift: " + item.name + (have ? " (already yours)" : ""));
+  const note = have
+    ? { title: "Weekly gift +" + GIFT_POINTS, text: "You already have " + item.name + ", so here are points instead" }
+    : { title: "Free weekly gift", text: item.name + " is yours to keep - find it in the Wardrobe" };
+  return json({ ...(await profile(env, uuid)), notes: [note] });
+}
+
 async function unlock(request, env, uuid) {
   const b = await body(request);
   const item = shop.BY_ID.get(b.item);
@@ -629,6 +658,7 @@ export default {
         case "POST /v1/me/redeem": return redeem(request, env, uuid);
         case "POST /v1/me/unlock": return unlock(request, env, uuid);
         case "POST /v1/me/challenge": return claimChallenge(request, env, uuid);
+        case "POST /v1/me/gift": return claimGift(env, uuid);
         case "POST /v1/me/bundle": return buyBundle(env, uuid);
         case "PUT /v1/me/outfit": return setOutfit(request, env, uuid);
         case "POST /v1/me/import": return importLocal(request, env, uuid);

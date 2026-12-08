@@ -109,16 +109,25 @@ public final class ModuleManager {
 
       for (Module module : this.modules) {
          if ((category == null || module.getCategory() == category)
-            && (
-               needle.isEmpty()
-                  || module.getName().toLowerCase(Locale.ROOT).contains(needle)
-                  || module.getDescription().toLowerCase(Locale.ROOT).contains(needle)
-            )) {
+            && matchesAll(module.getName() + " " + module.getDescription(), needle)) {
             result.add(module);
          }
       }
 
       return result;
+   }
+
+   /** True when every word of the query appears in the text, in any order ("cap fps" finds "Menu FPS Cap"). */
+   public static boolean matchesAll(String text, String query) {
+      String hay = text.toLowerCase(Locale.ROOT);
+
+      for (String word : query.toLowerCase(Locale.ROOT).trim().split("\\s+")) {
+         if (!hay.contains(word)) {
+            return false;
+         }
+      }
+
+      return true;
    }
 
    public int countEnabled(@Nullable ModuleCategory category) {

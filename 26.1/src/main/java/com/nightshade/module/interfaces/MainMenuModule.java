@@ -5,6 +5,7 @@ import com.nightshade.gui.menu.ClassicMenuScreen;
 import com.nightshade.gui.menu.NightshadeMenuScreen;
 import com.nightshade.gui.menu.PreviousMenuScreen;
 import com.nightshade.gui.menu.SetupWizardScreen;
+import com.nightshade.gui.menu.WhatsNewScreen;
 import com.nightshade.manager.ClientManager;
 import com.nightshade.module.Module;
 import com.nightshade.module.ModuleCategory;
@@ -106,15 +107,15 @@ public final class MainMenuModule extends Module {
    public static Screen createMenu() {
       ClientManager client = NightshadeClient.client();
       if (client.isInitialized() && !client.config().hasFlag("setupDone")) {
+         WhatsNewScreen.markSeen();
          return new SetupWizardScreen();
       } else {
          MainMenuModule m = active;
          String s = m == null ? "Modern" : m.style.get();
-         if ("Aurora (1.12)".equals(s)) {
-            return new PreviousMenuScreen();
-         } else {
-            return (Screen)("Classic (1.11)".equals(s) ? new ClassicMenuScreen() : new NightshadeMenuScreen());
-         }
+         Screen menu = "Aurora (1.12)".equals(s)
+            ? new PreviousMenuScreen()
+            : ("Classic (1.11)".equals(s) ? new ClassicMenuScreen() : new NightshadeMenuScreen());
+         return client.isInitialized() ? WhatsNewScreen.orMenu(menu) : menu;
       }
    }
 

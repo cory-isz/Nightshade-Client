@@ -149,7 +149,7 @@ public final class ProfilesScreen extends NsMenuScreen {
       String server = ProfileManager.currentServerAddress();
       String game = this.manager().currentGame();
       String sub = server == null
-         ? "Saved setups: modules, settings, keybinds and HUD layout"
+         ? "Saved setups: modules, settings and HUD layout (your keybinds stay the same)"
          : "On "
             + server
             + (this.manager().profileForServer(server) != null ? "  -  linked: " + this.manager().profileForServer(server) : "")

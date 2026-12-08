@@ -1,6 +1,7 @@
 package com.nightshade.gui.settings;
 
 import com.nightshade.NightshadeClient;
+import com.nightshade.manager.ModuleManager;
 import com.nightshade.gui.GuiDraw;
 import com.nightshade.module.BindMode;
 import com.nightshade.module.Module;
@@ -88,7 +89,23 @@ public final class SettingsPanel {
    }
 
    private boolean matches(SettingComponent<?> component) {
-      return this.highlight != null && component.setting().getName().toLowerCase(Locale.ROOT).contains(this.highlight);
+      return this.highlight != null && settingMatches(this.module, component.setting(), this.highlight);
+   }
+
+   /** Every query word is in the module name or the setting, and at least one is in the setting itself. */
+   public static boolean settingMatches(Module module, ModuleSetting<?> setting, String query) {
+      String own = setting.getName() + " " + setting.getDescription();
+      if (!ModuleManager.matchesAll(module.getName() + " " + own, query)) {
+         return false;
+      }
+
+      for (String word : query.toLowerCase(Locale.ROOT).trim().split("\\s+")) {
+         if (own.toLowerCase(Locale.ROOT).contains(word)) {
+            return true;
+         }
+      }
+
+      return false;
    }
 
    public int firstHighlightY() {

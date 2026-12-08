@@ -1222,6 +1222,20 @@ public final class WardrobeScreen extends NsMenuScreen {
          y += 18;
       }
 
+      Catalog.Item gift = Challenges.gift();
+      if (gift != null) {
+         int have = Challenges.giftMinutes();
+         boolean done = Challenges.giftClaimed();
+         String right = done ? "Yours" : have + " / " + Challenges.GIFT_MINUTES + " min";
+         String name = "Free gift: " + gift.name + (done ? "" : " - play " + Challenges.GIFT_MINUTES + " minutes this week");
+         Fonts.draw(ctx, Fonts.trim(name, this.gx2() - x1 - Fonts.width(right) - 8), x1, y, done ? Theme.TEXT_DIM : Theme.accentLight(), false);
+         Fonts.draw(ctx, right, this.gx2() - Fonts.width(right), y, done ? -6301520 : -1, false);
+         int bw = this.gx2() - x1;
+         RenderUtil.roundedRect(ctx, x1, y + 11, x1 + bw, y + 13, 1, ColorUtil.withAlpha(-1, 30));
+         RenderUtil.roundedRect(ctx, x1, y + 11, x1 + Math.max(2, bw * have / Challenges.GIFT_MINUTES), y + 13, 1, done ? -6301520 : Theme.accentLight());
+         y += 18;
+      }
+
       y += 4;
       Fonts.draw(ctx, Fonts.trim(CloudSync.status(), this.gx2() - x1), x1, y, CloudSync.online() ? -6301520 : Theme.TEXT_DIM, false);
       y += 14;

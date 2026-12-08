@@ -253,6 +253,19 @@ public final class Wardrobe {
       notify("Challenge done +" + amount, name);
    }
 
+   static synchronized void earnGift(Catalog.Item item) {
+      if (owns(item)) {
+         earn(Challenges.GIFT_POINTS_IF_OWNED, "Weekly gift: " + item.name + " (already yours)");
+         notify("Weekly gift +" + Challenges.GIFT_POINTS_IF_OWNED, "You already have " + item.name + ", so here are points instead");
+      } else {
+         OWNED.add(item.id);
+         earn(0, "Weekly gift: " + item.name);
+         notify("Free weekly gift", item.name + " is yours to keep - find it in the Wardrobe");
+      }
+
+      save();
+   }
+
    public static void tick(Minecraft mc) {
       ensureLoaded();
       CloudSync.tick(mc);

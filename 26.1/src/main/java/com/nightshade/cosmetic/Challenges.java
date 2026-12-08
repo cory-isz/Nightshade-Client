@@ -28,7 +28,12 @@ public final class Challenges {
       new Challenge(5, "Play 30 minutes on a server with a friend", 30, 200, "min"),
       new Challenge(6, "Play for 1 hour in one go", 60, 150, "min")
    };
+   /** A free cosmetic each week for everyone who plays GIFT_MINUTES. Same list and pick as the server (worker.js GIFTS). */
+   public static final String[] GIFTS = new String[]{"party_hat", "fox_ears", "fireflies", "beanie", "pet_wisp", "headphones", "bubbles", "cape_checker"};
+   public static final int GIFT_MINUTES = 15;
+   public static final int GIFT_POINTS_IF_OWNED = 100;
    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+   private static boolean giftClaiming;
 
    private static final class Data {
       long week = Long.MIN_VALUE;
@@ -40,6 +45,7 @@ public final class Challenges {
       int friendMinutes;
       int bestSession;
       Set<Integer> claimed = new LinkedHashSet<>();
+      boolean gift;
    }
 
    private static Data data;
@@ -61,6 +67,41 @@ public final class Challenges {
    public static Challenge[] thisWeek() {
       long w = week();
       return new Challenge[]{POOL[(int)Math.floorMod(w, 7L)], POOL[(int)Math.floorMod(w + 2L, 7L)], POOL[(int)Math.floorMod(w + 4L, 7L)]};
+   }
+
+   public static Catalog.Item gift() {
+      return Catalog.byId(GIFTS[(int)Math.floorMod(week(), (long)GIFTS.length)]);
+   }
+
+   public static synchronized int giftMinutes() {
+      // the same weekly minutes the server checks before giving the gift
+      return Math.min(GIFT_MINUTES, Wardrobe.weekMinutes());
+   }
+
+   public static synchronized boolean giftClaimed() {
+      return data().gift || CloudSync.online() && CloudSync.giftClaimed();
+   }
+
+   private static void checkGift() {
+      Catalog.Item item = gift();
+      if (item != null && Wardrobe.weekMinutes() >= GIFT_MINUTES && !giftClaimed() && !giftClaiming) {
+         giftClaiming = true;
+         if (CloudSync.online()) {
+            CloudSync.claimGift(Challenges::finishGift);
+         } else {
+            Wardrobe.earnGift(item);
+            finishGift(true);
+         }
+      }
+   }
+
+   private static synchronized void finishGift(boolean ok) {
+      giftClaiming = false;
+      if (ok) {
+         data().gift = true;
+         dirty = true;
+         save();
+      }
    }
 
    private static Path file() {
@@ -150,6 +191,7 @@ public final class Challenges {
 
       dirty = true;
       checkDone();
+      checkGift();
    }
 
    private static void checkDone() {

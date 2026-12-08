@@ -3,6 +3,8 @@ package com.nightshade.manager;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.nightshade.input.Keybind;
+import com.nightshade.module.BindMode;
 import com.nightshade.module.Module;
 import com.nightshade.module.ModuleSetting;
 import com.nightshade.module.interfaces.ProfilesModule;
@@ -140,16 +142,14 @@ public final class ProfileManager {
                      }
                   }
 
-                  if (!m.has("keybind")) {
-                     module.setKeybindRaw(module.getDefaultKeybind());
-                  }
-
-                  if (!m.has("bindMode")) {
-                     module.setBindMode(module.getDefaultBindMode());
-                  }
                }
 
+               // keybinds belong to the player, not the profile: switching profiles (or servers) keeps your keys
+               Keybind keys = module.getKeybind();
+               BindMode mode = module.getBindMode();
                Boolean enabled = this.client.config().readModuleData(module, entry.getValue().getAsJsonObject());
+               module.setKeybindRaw(keys);
+               module.setBindMode(mode);
                if (enabled != null
                   && module.isToggleable()
                   && module.isEnabled() != enabled

@@ -337,7 +337,8 @@ public final class ClickGuiScreen extends NsMenuScreen {
             String hint = null;
 
             for (ModuleSetting<?> setting : module.getSettings()) {
-               if (setting.getName().toLowerCase(Locale.ROOT).contains(needle)) {
+               // words may be split between the module and the setting: "zoom speed"
+               if (SettingsPanel.settingMatches(module, setting, needle)) {
                   hint = setting.getName();
                   break;
                }
