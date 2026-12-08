@@ -620,109 +620,6 @@ public final class WingDesigns {
       return new WingModel(layers, new int[]{15, 30}, 14, 0.92F, 1.5F, 0.6F, null);
    }
 
-   public static WingModel crystal() {
-      int w = 62;
-      int h = 54;
-      VoxelModel.Grid g = new VoxelModel.Grid(w, h);
-      VoxelModel.Grid glow = new VoxelModel.Grid(w, h);
-      double[][] shards = new double[][]{{-40.0, 40.0, 5.0}, {-22.0, 38.0, 5.6}, {-3.0, 34.0, 5.4}, {17.0, 28.0, 4.8}, {37.0, 21.0, 4.0}, {56.0, 14.0, 3.2}};
-      int[] light = new int[]{-1642241, -3547905};
-      int[] dark = new int[]{-7427856, -9467688};
-      int i = 0;
-
-      for (double[] s : shards) {
-         double a = Math.toRadians(s[0]);
-         double len = s[1] * 0.76;
-         double wd = s[2] * 1.35;
-         double bx = 1.0;
-         double by = 19.0;
-         double tx = bx + Math.cos(a) * len * 1.6;
-         double ty = by + Math.sin(a) * len;
-         double mxp = bx + Math.cos(a) * len * 0.75;
-         double myp = by + Math.sin(a) * len * 0.47;
-         double nx = -Math.sin(a) * wd;
-         double ny = Math.cos(a) * wd * 0.8;
-         VoxelModel.Grid left = new VoxelModel.Grid(w, h);
-         VoxelModel.Grid right = new VoxelModel.Grid(w, h);
-         left.polygon(dark[i % 2], bx, by, mxp + nx, myp + ny, tx, ty);
-         right.polygon(light[i % 2], bx, by, tx, ty, mxp - nx, myp - ny);
-         paste(g, left);
-         paste(g, right);
-         glow.set((int)Math.round(tx), (int)Math.round(ty), -1);
-         i++;
-      }
-
-      g.outline(-12957056);
-
-      for (int y = 0; y < h; y++) {
-         for (int x = 0; x < w; x++) {
-            if (g.filled(x, y) && hash(x, y, 5) % 37 == 0 && g.get(x, y) != -12957056) {
-               glow.set(x, y, -1);
-            }
-         }
-      }
-
-      List<WingModel.Layer> layers = new ArrayList<>();
-      layers.add(new WingModel.Layer(g, glow, 0, 2));
-      return new WingModel(layers, new int[]{19, 38}, 19, 0.75F, 0.6F, 0.6F, null);
-   }
-
-   public static WingModel circuit() {
-      int w = 47;
-      int h = 36;
-      VoxelModel.Grid g = new VoxelModel.Grid(w, h);
-      VoxelModel.Grid glow = new VoxelModel.Grid(w, h);
-      VoxelModel.Grid frame = new VoxelModel.Grid(w, h);
-      double[][] plates = new double[][]{
-         {0.0, 7.0, 18.0, 2.0, 46.0, 3.0, 38.0, 11.0, 6.0, 13.0},
-         {0.0, 14.0, 17.0, 12.0, 41.0, 14.0, 32.0, 22.0, 4.0, 21.0},
-         {0.0, 22.0, 15.0, 22.0, 34.0, 25.0, 26.0, 32.0, 3.0, 29.0}
-      };
-      int[] metal = new int[]{-12828080, -11906462, -13354426};
-
-      for (int i = 0; i < plates.length; i++) {
-         VoxelModel.Grid p = new VoxelModel.Grid(w, h);
-         p.polygon(metal[i], plates[i]);
-
-         for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-               if (p.filled(x, y)) {
-                  p.set(x, y, mix(metal[i], -14802648, y / 50.0 + (x % 7 == 0 ? 0.15 : 0.0)));
-               }
-            }
-         }
-
-         p.outline(-15329250);
-         paste(g, p);
-      }
-
-      frame.line(0, 7, 18, 2, -10853774, 2);
-      frame.line(18, 2, 46, 3, -10853774, 2);
-      int[][] traces = new int[][]{{3, 9, 34, 6}, {3, 16, 31, 15}, {3, 24, 24, 26}, {12, 6, 12, 28}, {24, 5, 24, 18}};
-
-      for (int[] t : traces) {
-         VoxelModel.Grid line = new VoxelModel.Grid(w, h);
-         line.line(t[0], t[1], t[2], t[3], 1, 1);
-
-         for (int y = 0; y < h; y++) {
-            for (int xx = 0; xx < w; xx++) {
-               if (line.filled(xx, y) && g.filled(xx, y)) {
-                  glow.set(xx, y, -12716545);
-               }
-            }
-         }
-      }
-
-      for (int[] r : new int[][]{{5, 10}, {20, 7}, {36, 8}, {6, 18}, {28, 17}, {8, 25}, {20, 27}}) {
-         glow.set(r[0], r[1], -4654081);
-      }
-
-      List<WingModel.Layer> layers = new ArrayList<>();
-      layers.add(new WingModel.Layer(g, glow, 0, 2));
-      layers.add(new WingModel.Layer(frame, null, 2, 1));
-      return new WingModel(layers, new int[]{17, 30}, 8, 1.0F, 0.5F, 0.7F, null);
-   }
-
    public static WingModel leaves() {
       int w = 62;
       int h = 62;
@@ -1055,8 +952,6 @@ public final class WingDesigns {
          case "dragon" -> membrane(-14018030, -9795014, -13743582, 0, true);
          case "demon" -> membrane(-15595512, -5235152, -11924976, -38342, false);
          case "monarch", "morpho", "luna" -> butterfly(id);
-         case "crystal" -> crystal();
-         case "circuit" -> circuit();
          case "verdant" -> leaves();
          case "sakura" -> sakura();
          case "fairy" -> fairy();

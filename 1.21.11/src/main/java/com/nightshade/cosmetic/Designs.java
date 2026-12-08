@@ -330,51 +330,6 @@ public final class Designs {
       return new Designs.Wing(g, null, 10, 8, 1, 0.82F);
    }
 
-   public static Designs.Wing circuit(int metal, int metalLight, int edge, int glowColor) {
-      int w = 26;
-      int h = 20;
-      VoxelModel.Grid g = new VoxelModel.Grid(w, h);
-      VoxelModel.Grid glow = new VoxelModel.Grid(w, h);
-      double[][] plates = new double[][]{
-         {0.0, 4.0, 10.0, 1.0, 25.0, 2.0, 20.0, 6.0, 4.0, 8.0},
-         {0.0, 8.0, 10.0, 7.0, 23.0, 8.0, 18.0, 12.0, 3.0, 12.0},
-         {0.0, 12.0, 9.0, 12.0, 19.0, 14.0, 14.0, 18.0, 2.0, 16.0}
-      };
-      int i = 0;
-
-      for (double[] p : plates) {
-         g.polygon(i % 2 == 0 ? metal : metalLight, p);
-         i++;
-      }
-
-      g.outline(edge);
-
-      for (int y = 0; y < h; y++) {
-         for (int x = 0; x < w; x++) {
-            if (g.filled(x, y) && g.get(x, y) != edge) {
-               g.thick(x, y, 2);
-            }
-         }
-      }
-
-      int[][] traces = new int[][]{{2, 5, 19, 3}, {2, 9, 18, 9}, {2, 13, 14, 15}, {8, 3, 8, 15}};
-
-      for (int[] t : traces) {
-         VoxelModel.Grid line = new VoxelModel.Grid(w, h);
-         line.line(t[0], t[1], t[2], t[3], 1, 1);
-
-         for (int y = 0; y < h; y++) {
-            for (int xx = 0; xx < w; xx++) {
-               if (line.filled(xx, y) && g.filled(xx, y)) {
-                  glow.set(xx, y, glowColor);
-               }
-            }
-         }
-      }
-
-      return new Designs.Wing(g, glow, 10, 6, 2, 0.82F);
-   }
-
    public static Designs.Cape cape(String style) {
       VoxelModel.Grid g = new VoxelModel.Grid(10, 17);
       VoxelModel.Grid glow = null;

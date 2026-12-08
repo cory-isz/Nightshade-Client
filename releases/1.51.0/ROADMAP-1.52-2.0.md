@@ -25,7 +25,7 @@
 **Message 2**
 ```
 ## 1.55 · Wing Remodels
-- Crystal, Circuit, Origami, Prism and Sakura wings rebuilt from scratch with brand-new models and animations
+- Origami, Prism and Sakura wings rebuilt from scratch with brand-new models and animations
 - If you own them, you keep them
 - Bigger, clearer previews in the Shop
 
@@ -76,7 +76,7 @@ Why each release is here, what it needs, and what it depends on.
 
 - **1.55 Wing Remodels**
   - This is Cory's direction from 2026-12-08: no new wing models; remodel the weak ones.
-  - Needs Muse/artist models for Crystal, Circuit, Origami, Prism and Sakura.
+  - Needs Muse/artist models for Origami, Prism and Sakura. (Crystal and Circuit were removed on 2026-12-08 at Cory's request.)
   - Keep the item ids so owners keep them.
   - Don't use models ripped from other clients or mods.
 
