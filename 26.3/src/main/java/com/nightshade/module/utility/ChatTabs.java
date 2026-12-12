@@ -7,6 +7,7 @@ import com.nightshade.mixin.accessor.ChatHudAccess;
 import com.nightshade.render.ColorUtil;
 import com.nightshade.render.RenderUtil;
 import com.nightshade.render.Theme;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -27,12 +28,13 @@ import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
-/** Chat tabs (All / Party / Private / Server) with unread counts, right-click to copy a line, and chat kept when you rejoin a server. */
+/** Chat tabs (All / Party / Private / Mentions / Server) with unread counts, right-click to copy a line, and chat kept when you rejoin a server. */
 public final class ChatTabs {
    public enum Tab {
       ALL("All"),
       PARTY("Party"),
       PRIVATE("Private"),
+      MENTIONS("Mentions"),
       SERVER("Server");
 
       final String label;
@@ -48,6 +50,13 @@ public final class ChatTabs {
    private static final Pattern PARTY = Pattern.compile("(?i)^(\\[?party\\]?\\s*(>|»|:|\\|)|\\(party\\)|p\\s*>|\\[p\\]|party chat)");
    /** "<Name> hi", "[Rank] Name: hi", "Name » hi": a player talking, not the server. */
    private static final Pattern PLAYER = Pattern.compile("^(\\[[^\\]]{1,24}\\]\\s*)*<?[~*]?[A-Za-z0-9_]{2,16}>?\\s*(:|»|>|\\|)\\s");
+   /** A private message someone sent you (not one you sent). */
+   private static final Pattern INCOMING = Pattern.compile(
+      "(?i)^(\\[?from [^\\s:]{1,24}\\]?:|[^\\s]{1,24} whispers( to you)?:|\\[?[^\\s\\]]{1,24} -> (me|you)\\]?)"
+   );
+   static final int MAX_MENTIONS = 50;
+   /** The last 50 lines that mentioned you, newest first (the lines as shown in chat). */
+   private static final ArrayDeque<Component> MENTIONED = new ArrayDeque<>();
    private static final Map<Component, Tab> TAGS = Collections.synchronizedMap(new WeakHashMap<>());
    private static final Map<String, List<GuiMessage>> SAVED = new LinkedHashMap<>(16, 0.75F, true) {
       protected boolean removeEldestEntry(Map.Entry<String, List<GuiMessage>> eldest) {
@@ -76,8 +85,23 @@ public final class ChatTabs {
 
    /** Called for every chat line as it arrives: raw is the text before timestamps or mention marks, shown is what goes into chat. */
    public static void tag(Component raw, Component shown) {
-      Tab t = classify(raw.getString());
+      String text = raw.getString();
+      Tab t = classify(text);
       TAGS.put(shown, t);
+      boolean mentioned = ChatTools.consumeMention();
+      if (mentioned) {
+         synchronized (MENTIONED) {
+            MENTIONED.addFirst(shown);
+            if (MENTIONED.size() > MAX_MENTIONS) {
+               MENTIONED.removeLast();
+            }
+         }
+      }
+
+      if (t == Tab.PRIVATE && INCOMING.matcher(text.strip()).find()) {
+         ChatTools.privatePing();
+      }
+
       if (current != Tab.ALL && t != current) {
          // on All you've seen everything, so only count while another tab is open
          UNREAD[Tab.ALL.ordinal()]++;
@@ -85,12 +109,26 @@ public final class ChatTabs {
             UNREAD[t.ordinal()]++;
          }
       }
+
+      if (mentioned && current != Tab.ALL && current != Tab.MENTIONS) {
+         UNREAD[Tab.MENTIONS.ordinal()]++;
+      }
    }
 
    /** Whether a chat line belongs in the tab being viewed. */
    public static boolean shows(Component content) {
       if (current == Tab.ALL || !ChatTools.tabsOn()) {
          return true;
+      } else if (current == Tab.MENTIONS) {
+         synchronized (MENTIONED) {
+            for (Component c : MENTIONED) {
+               if (c == content) {
+                  return true;
+               }
+            }
+
+            return false;
+         }
       } else {
          return TAGS.get(content) == current;
       }

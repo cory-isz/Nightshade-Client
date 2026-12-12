@@ -7,17 +7,23 @@ import com.nightshade.module.Module;
 import com.nightshade.module.ModuleCategory;
 import com.nightshade.module.setting.BooleanSetting;
 import com.nightshade.module.setting.ColorSetting;
+import com.nightshade.module.setting.ModeSetting;
 import com.nightshade.module.setting.NumberSetting;
 import com.nightshade.module.setting.TextSetting;
 import com.nightshade.util.EffectProbe;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.regex.Pattern;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.sounds.SoundEvents;
 
 public final class ChatTools extends Module {
@@ -43,12 +49,28 @@ public final class ChatTools extends Module {
    private final BooleanSetting keep = this.add(
       new BooleanSetting("Keep Chat On Rejoin", "Bring back your chat from last time when you rejoin a server", true)
    );
+   private final BooleanSetting hideJoins = this.add(new BooleanSetting("Hide Join/Leave", "Hide \"joined the game\" and \"left the game\" messages", false));
+   private final BooleanSetting hideDeaths = this.add(new BooleanSetting("Hide Deaths", "Hide death messages", false));
+   private final BooleanSetting hideAdvancements = this.add(new BooleanSetting("Hide Advancements", "Hide \"has made the advancement\" messages", false));
+   private final TextSetting filterWords = this.add(
+      new TextSetting("Word Filter", "Words you don't want to see in chat, separated by commas", "", 128)
+   );
+   private final ModeSetting filterMode = this.add(
+         new ModeSetting("Filter Mode", "Replace filtered words with *** or hide the whole message", "Stars", "Stars", "Hide")
+      )
+      .visibleWhen(() -> !this.filterWords.get().isBlank());
+   private final BooleanSetting privateSound = this.add(
+      new BooleanSetting("Private Message Sound", "Play a sound when someone messages you privately", true)
+   );
+   private boolean lastMention;
+   private String filterSource;
+   private Pattern filterPattern;
    private long lastPing;
    private String lastRaw;
    private int count;
 
    public ChatTools() {
-      super("Chat Tools", "Stacks repeated messages, highlights mentions of your name and keeps more chat history", ModuleCategory.UTILITY);
+      super("Chat Tools", "Stacks repeated messages, highlights mentions of your name, filters chat and keeps more chat history", ModuleCategory.UTILITY);
       this.enabledByDefault();
       this.listen(WorldChangeEvent.class, event -> {
          this.lastRaw = null;
@@ -132,6 +154,7 @@ public final class ChatTools extends Module {
             return message;
          } else {
             EffectProbe.hit("Chat Tools");
+            module.lastMention = true;
             long now = System.currentTimeMillis();
             if (module.mentionSound.get() && now - module.lastPing > 1000L) {
                module.lastPing = now;
@@ -144,6 +167,98 @@ public final class ChatTools extends Module {
       } else {
          return message;
       }
+   }
+
+   /** Whether the message just passed to mention() mentioned you. Clears itself. */
+   public static boolean consumeMention() {
+      ChatTools module = active;
+      if (module != null && module.lastMention) {
+         module.lastMention = false;
+         return true;
+      } else {
+         return false;
+      }
+   }
+
+   public static void privatePing() {
+      ChatTools module = active;
+      long now = System.currentTimeMillis();
+      if (module != null && module.privateSound.get() && now - module.lastPing > 1000L) {
+         module.lastPing = now;
+         mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BELL, 1.2F));
+      }
+   }
+
+   /** True when a message should not reach chat at all: a hidden message type, or a filtered word in Hide mode. */
+   public static boolean hidden(Component message) {
+      ChatTools module = active;
+      if (module == null) {
+         return false;
+      }
+
+      // translation keys, not text, so this works in every language
+      if (message.getContents() instanceof TranslatableContents tc) {
+         String key = tc.getKey();
+         if (module.hideJoins.get()
+            && (key.equals("multiplayer.player.joined") || key.equals("multiplayer.player.joined.renamed") || key.equals("multiplayer.player.left"))) {
+            return true;
+         }
+
+         if (module.hideDeaths.get() && key.startsWith("death.")) {
+            return true;
+         }
+
+         if (module.hideAdvancements.get() && key.startsWith("chat.type.advancement.")) {
+            return true;
+         }
+      }
+
+      Pattern filter = module.filterMode.is("Hide") ? module.filter() : null;
+      return filter != null && filter.matcher(message.getString()).find();
+   }
+
+   /** Replaces filtered words with stars (Stars mode), keeping colours and click actions. */
+   public static Component censor(Component message) {
+      ChatTools module = active;
+      Pattern filter = module != null && module.filterMode.is("Stars") ? module.filter() : null;
+      if (filter == null || !filter.matcher(message.getString()).find()) {
+         return message;
+      }
+
+      MutableComponent out = Component.empty();
+      message.visit((style, text) -> {
+         out.append(Component.literal(stars(filter, text)).withStyle(style));
+         return Optional.empty();
+      }, Style.EMPTY);
+      // a word split across two differently styled parts survives that: fall back to plain text
+      return filter.matcher(out.getString()).find() ? Component.literal(stars(filter, message.getString())).withStyle(message.getStyle()) : out;
+   }
+
+   static String stars(Pattern filter, String text) {
+      return filter.matcher(text).replaceAll(m -> "*".repeat(m.group().length()));
+   }
+
+   /** Whole words only, any case: "ass" filters "ass" but not "class". Null when the list is empty. */
+   private Pattern filter() {
+      String src = this.filterWords.get();
+      if (!src.equals(this.filterSource)) {
+         this.filterPattern = compileFilter(src);
+         this.filterSource = src;
+      }
+
+      return this.filterPattern;
+   }
+
+   static Pattern compileFilter(String src) {
+      List<String> parts = new ArrayList<>();
+
+      for (String w : src.split(",")) {
+         if (!w.isBlank()) {
+            parts.add(Pattern.quote(w.trim()));
+         }
+      }
+
+      return parts.isEmpty() ? null : Pattern.compile("(?iu)(?<![\\p{L}\\p{N}_])(?:" + String.join("|", parts) + ")(?![\\p{L}\\p{N}_])");
    }
 
    public static Component stack(ChatComponent hud, Component message) {
