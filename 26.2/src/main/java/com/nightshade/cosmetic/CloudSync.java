@@ -670,6 +670,56 @@ public final class CloudSync {
       });
    }
 
+   // ---- cloud backup and short profile codes (1.53); callbacks run on the game thread ----
+
+   /** Uploads a settings backup; done gets an error, or null when it worked. */
+   public static void uploadBackup(String blob, java.util.function.Consumer<String> done) {
+      WORKER.submit(() -> {
+         String error;
+         if (!online()) {
+            error = "Sign in to Nightshade first (Wardrobe)";
+         } else {
+            JsonObject b = new JsonObject();
+            b.addProperty("data", blob);
+            error = call("PUT", "/v1/me/settings", b) != null ? null : (lastError != null ? lastError : "Couldn't reach Nightshade - try again in a moment");
+         }
+
+         Minecraft.getInstance().execute(() -> done.accept(error));
+      });
+   }
+
+   /** Fetches your backup: done gets {data, updated} (data is null when there is none), or null when it failed. */
+   public static void fetchBackup(java.util.function.Consumer<JsonObject> done) {
+      WORKER.submit(() -> {
+         JsonObject r = online() ? call("GET", "/v1/me/settings", null) : null;
+         Minecraft.getInstance().execute(() -> done.accept(r));
+      });
+   }
+
+   /** Stores a long profile code and gives back its 8-letter short code, or null. */
+   public static void shareProfile(String longCode, java.util.function.Consumer<String> done) {
+      WORKER.submit(() -> {
+         JsonObject r = null;
+         if (online()) {
+            JsonObject b = new JsonObject();
+            b.addProperty("code", longCode);
+            r = call("POST", "/v1/me/share", b);
+         }
+
+         String code = r != null && r.has("code") ? r.get("code").getAsString() : null;
+         Minecraft.getInstance().execute(() -> done.accept(code));
+      });
+   }
+
+   /** The long profile code behind a short one, or null. Works without signing in. */
+   public static void fetchShared(String shortCode, java.util.function.Consumer<String> done) {
+      WORKER.submit(() -> {
+         JsonObject r = call("GET", "/v1/share/" + shortCode, null);
+         String code = r != null && r.has("code") ? r.get("code").getAsString() : null;
+         Minecraft.getInstance().execute(() -> done.accept(code));
+      });
+   }
+
    public static String currentServerForTest() {
       return currentServer();
    }

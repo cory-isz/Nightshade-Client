@@ -55,6 +55,10 @@ const WEB_TRIES = 10;            // wrong codes allowed per address...
 const WEB_TRIES_MS = 10 * 60000; // ...in this window
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O or 1/I
 const MAX_LOOKUP = 100;
+const SETTINGS_MAX = 262144;  // a settings backup (gzip + base64 from the client), in characters
+const SHARE_MAX = 65536;      // a shared profile code, in characters
+const SHARES_KEPT = 20;       // newest shared profiles kept per player
+const isBlob = (s, max) => typeof s === "string" && s.length > 0 && s.length <= max && /^[A-Za-z0-9_-]+$/.test(s);
 
 // ------------------------------------------------------------------ helpers
 
@@ -538,6 +542,40 @@ async function setOutfit(request, env, uuid) {
   return json({ outfit, show: !!show });
 }
 
+/** Cloud backup of your settings: one blob per player, opaque to the server. */
+async function getSettings(env, uuid) {
+  const row = await env.DB.prepare("SELECT data, updated FROM settings WHERE uuid = ?").bind(uuid).first();
+  return json(row ? { data: row.data, updated: row.updated } : { data: null, updated: 0 });
+}
+
+async function putSettings(request, env, uuid) {
+  const b = await body(request);
+  if (!isBlob(b.data, SETTINGS_MAX)) return err(400, "That backup is too big or damaged");
+  const now = Date.now();
+  await env.DB.prepare("INSERT INTO settings (uuid, data, updated) VALUES (?, ?, ?) " +
+      "ON CONFLICT(uuid) DO UPDATE SET data = excluded.data, updated = excluded.updated").bind(uuid, b.data, now).run();
+  return json({ ok: true, updated: now });
+}
+
+/** Stores a profile code (NSPROF1:...) under a short code anyone can fetch. Keeps your newest SHARES_KEPT. */
+async function shareProfile(request, env, uuid) {
+  const b = await body(request);
+  const code = typeof b.code === "string" && b.code.startsWith("NSPROF1:") ? b.code.slice(8) : null;
+  if (!isBlob(code, SHARE_MAX)) return err(400, "That profile is too big or damaged");
+  let short = linkCode();
+  for (let i = 0; i < 5 && await env.DB.prepare("SELECT 1 FROM shares WHERE code = ?").bind(short).first(); i++) short = linkCode();
+  await env.DB.prepare("INSERT INTO shares (code, uuid, data, created) VALUES (?, ?, ?, ?)").bind(short, uuid, "NSPROF1:" + code, Date.now()).run();
+  await env.DB.prepare("DELETE FROM shares WHERE uuid = ? AND code NOT IN (SELECT code FROM shares WHERE uuid = ? ORDER BY created DESC, rowid DESC LIMIT ?)")
+    .bind(uuid, uuid, SHARES_KEPT).run();
+  return json({ code: short });
+}
+
+async function getShared(code, env) {
+  if (!/^[A-Z0-9]{8}$/.test(code)) return err(404, "No profile with that code");
+  const row = await env.DB.prepare("SELECT data FROM shares WHERE code = ?").bind(code).first();
+  return row ? json({ code: row.data }) : err(404, "No profile with that code");
+}
+
 /** Moves your old local progress over once, worth at most IMPORT_CAP points in total (cheapest items first). */
 async function importLocal(request, env, uuid) {
   const p = await player(env, uuid);
@@ -633,6 +671,7 @@ export default {
     const route = request.method + " " + url.pathname;
     try {
       if (url.pathname.startsWith("/v1/web/")) return await webRoute(request, env, route);
+      if (request.method === "GET" && url.pathname.startsWith("/v1/share/")) return await getShared(url.pathname.slice(10).toUpperCase(), env);
       switch (route) {
         case "GET /": case "GET /v1/health":
           return json({ ok: true, service: "nightshade-cosmetics", items: shop.ITEMS.length });
@@ -663,6 +702,9 @@ export default {
         case "PUT /v1/me/outfit": return setOutfit(request, env, uuid);
         case "POST /v1/me/import": return importLocal(request, env, uuid);
         case "POST /v1/me/weblink": return webLink(env, uuid);
+        case "GET /v1/me/settings": return getSettings(env, uuid);
+        case "PUT /v1/me/settings": return putSettings(request, env, uuid);
+        case "POST /v1/me/share": return shareProfile(request, env, uuid);
         case "POST /v1/auth/logout":
           await env.DB.prepare("DELETE FROM sessions WHERE uuid = ?").bind(uuid).run();
           return json({ ok: true });

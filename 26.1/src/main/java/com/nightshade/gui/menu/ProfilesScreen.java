@@ -1,6 +1,7 @@
 package com.nightshade.gui.menu;
 
 import com.nightshade.NightshadeClient;
+import com.nightshade.cosmetic.CloudSync;
 import com.nightshade.gui.GuiDraw;
 import com.nightshade.gui.widget.NsButton;
 import com.nightshade.manager.ProfileManager;
@@ -12,6 +13,8 @@ import com.nightshade.render.Theme;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -30,6 +33,11 @@ public final class ProfilesScreen extends NsMenuScreen {
    private final NsButton save = new NsButton("Save current", NsButton.Style.PRIMARY, this::saveCurrent);
    private final NsButton done = new NsButton("Done", NsButton.Style.SECONDARY, this::onClose);
    private final NsButton importCode = new NsButton("Import code", NsButton.Style.SECONDARY, this::importFromClipboard);
+   private final NsButton backup = new NsButton("Back up", NsButton.Style.SECONDARY, this::backup);
+   private final NsButton restore = new NsButton("Restore", NsButton.Style.SECONDARY, this::restore);
+   /** A short profile code: NSP- and 8 letters or digits (no 0/O or 1/I). */
+   static final Pattern SHORT_CODE = Pattern.compile("(?i)\\bNSP-([A-HJ-NP-Z2-9]{8})\\b");
+   private boolean busy;
    private int panelX;
    private int panelY;
    private int panelW;
@@ -55,6 +63,11 @@ public final class ProfilesScreen extends NsMenuScreen {
       this.nameField.setHint(Component.literal("New profile name"));
       this.addWidget(this.nameField);
       this.refresh();
+   }
+
+   /** Back up and Restore sit left of Import code, so only when the panel is wide enough. */
+   private boolean cloudRoom() {
+      return this.panelW >= 352;
    }
 
    private void refresh() {
@@ -92,15 +105,110 @@ public final class ProfilesScreen extends NsMenuScreen {
       String code = this.manager().shareCode(name);
       if (code == null) {
          this.error = "Couldn't read '" + name + "'";
+      } else if (CloudSync.online() && !this.busy) {
+         // signed in: a short code, falling back to the long one if the service can't be reached
+         this.busy = true;
+         CloudSync.shareProfile(code, shortCode -> {
+            this.busy = false;
+            if (shortCode != null) {
+               this.minecraft.keyboardHandler.setClipboard("NSP-" + shortCode);
+               this.error = null;
+               NightshadeClient.client().notifications().success("Profiles", "Share code for '" + name + "' copied: NSP-" + shortCode);
+            } else {
+               this.copyLong(name, code);
+            }
+         });
       } else {
-         this.minecraft.keyboardHandler.setClipboard(code);
-         this.error = null;
-         NightshadeClient.client().notifications().success("Profiles", "Share code for '" + name + "' copied (" + code.length() + " characters)");
+         this.copyLong(name, code);
       }
    }
 
+   private void copyLong(String name, String code) {
+      this.minecraft.keyboardHandler.setClipboard(code);
+      this.error = null;
+      NightshadeClient.client().notifications().success("Profiles", "Share code for '" + name + "' copied (" + code.length() + " characters)");
+   }
+
    private void importFromClipboard() {
-      ProfileManager.Imported r = this.manager().importCode(this.minecraft.keyboardHandler.getClipboard());
+      String clip = this.minecraft.keyboardHandler.getClipboard();
+      Matcher m = SHORT_CODE.matcher(clip == null ? "" : clip);
+      if (m.find() && ProfileManager.codeBodyOf(clip) == null) {
+         if (!this.busy) {
+            this.busy = true;
+            CloudSync.fetchShared(m.group(1).toUpperCase(java.util.Locale.ROOT), longCode -> {
+               this.busy = false;
+               if (longCode == null) {
+                  this.error = "No profile with that code - check it, or ask for the long code";
+               } else {
+                  this.finishImport(this.manager().importCode(longCode));
+               }
+            });
+         }
+      } else {
+         this.finishImport(this.manager().importCode(clip));
+      }
+   }
+
+   private void backup() {
+      if (this.busy) {
+         return;
+      }
+
+      String blob = this.manager().backupBlob();
+      if (blob == null) {
+         this.error = "Couldn't build the backup";
+         return;
+      }
+
+      this.busy = true;
+      CloudSync.uploadBackup(blob, error -> {
+         this.busy = false;
+         this.error = error;
+         if (error == null) {
+            this.manager().linkCloud();
+            NightshadeClient.client().notifications().success("Cloud backup", "Settings and profiles saved to your Nightshade account");
+         }
+      });
+   }
+
+   private void restore() {
+      if (this.busy) {
+         return;
+      }
+
+      if (!CloudSync.online()) {
+         this.error = "Sign in to Nightshade first (Wardrobe)";
+         return;
+      }
+
+      this.busy = true;
+      CloudSync.fetchBackup(r -> {
+         this.busy = false;
+         if (r == null) {
+            this.error = "Couldn't reach Nightshade - try again in a moment";
+         } else if (!r.has("data") || !r.get("data").isJsonPrimitive()) {
+            this.error = "No backup yet - press Back up first";
+         } else {
+            String data = r.get("data").getAsString();
+            long when = r.has("updated") ? r.get("updated").getAsLong() : 0L;
+            String date = when > 0L ? new java.text.SimpleDateFormat("d MMM yyyy, HH:mm").format(new java.util.Date(when)) : "earlier";
+            this.minecraft.setScreen(new ConfirmScreen(confirmed -> {
+               if (confirmed) {
+                  String error = this.manager().restoreBlob(data);
+                  this.error = error;
+                  if (error == null) {
+                     NightshadeClient.client().notifications().success("Cloud backup", "Settings and profiles restored");
+                  }
+               }
+
+               this.minecraft.setScreen(this);
+               this.refresh();
+            }, Component.literal("Restore your backup from " + date + "?"), Component.literal("This replaces your current settings, and saved profiles with the same names. Your keybinds stay as they are.")));
+         }
+      });
+   }
+
+   private void finishImport(ProfileManager.Imported r) {
       if (r.error() != null) {
          this.error = r.error();
       } else {
@@ -188,6 +296,10 @@ public final class ProfilesScreen extends NsMenuScreen {
 
       this.done.render(ctx, this.panelX + this.panelW - 86, this.panelY + this.panelH - 26, 70, 16, mouseX, mouseY);
       this.importCode.render(ctx, this.panelX + this.panelW - 182, this.panelY + this.panelH - 26, 90, 16, mouseX, mouseY);
+      if (this.cloudRoom()) {
+         this.backup.render(ctx, this.panelX + 16, this.panelY + this.panelH - 26, 72, 16, mouseX, mouseY);
+         this.restore.render(ctx, this.panelX + 92, this.panelY + this.panelH - 26, 72, 16, mouseX, mouseY);
+      }
       Notifications.renderIfEnabled(ctx);
       if (tooltip != null) {
          GuiDraw.tooltip(ctx, tooltip, mouseX, mouseY, this.width, this.height);
@@ -271,7 +383,10 @@ public final class ProfilesScreen extends NsMenuScreen {
 
    @Override
    protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
-      if (!this.save.click(mouseX, mouseY, button) && !this.done.click(mouseX, mouseY, button) && !this.importCode.click(mouseX, mouseY, button)) {
+      if (!this.save.click(mouseX, mouseY, button)
+         && !this.done.click(mouseX, mouseY, button)
+         && !this.importCode.click(mouseX, mouseY, button)
+         && !(this.cloudRoom() && (this.backup.click(mouseX, mouseY, button) || this.restore.click(mouseX, mouseY, button)))) {
          if (button == 0 && !(mouseY < this.listTop) && !(mouseY >= this.listBottom)) {
             String server = ProfileManager.currentServerAddress();
 

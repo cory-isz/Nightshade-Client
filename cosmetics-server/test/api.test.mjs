@@ -173,5 +173,28 @@ check(snap.daily.length === 6 && snap.weekly.length === 2 && snap.daily[0].off =
   const g3 = await call("POST", "/v1/me/gift", null, T);
   check(g3.status === 200 && g3.body.points === g1.body.points + 100, "owners of the gift get 100 points instead");
 }
+{ // 1.53: cloud backup and short profile codes
+  const SU = "5555aaaa5555aaaa5555aaaa5555aaaa", T2 = (await signIn(SU, "Saver")).body.token;
+  check((await call("GET", "/v1/me/settings")).status === 401, "settings need a token");
+  check((await call("GET", "/v1/me/settings", null, T2)).body.data === null, "no backup at first");
+  check((await call("PUT", "/v1/me/settings", { data: "bad data!" }, T2)).status === 400, "a damaged backup is refused");
+  check((await call("PUT", "/v1/me/settings", { data: "A".repeat(262145) }, T2)).status === 400, "an oversized backup is refused");
+  const put = await call("PUT", "/v1/me/settings", { data: "H4sI_abc-123" }, T2);
+  check(put.status === 200 && put.body.updated > 0, "a backup is saved");
+  await call("PUT", "/v1/me/settings", { data: "H4sI_newer" }, T2);
+  const got = (await call("GET", "/v1/me/settings", null, T2)).body;
+  check(got.data === "H4sI_newer" && got.updated > 0, "the newest backup comes back");
+  check((await call("GET", "/v1/me/settings", null, T)).body.data !== "H4sI_newer", "backups are per player");
+  check((await call("POST", "/v1/me/share", { code: "nope" }, T2)).status === 400, "only profile codes can be shared");
+  const sh = await call("POST", "/v1/me/share", { code: "NSPROF1:H4sIabc_-" }, T2);
+  check(sh.status === 200 && /^[A-Z2-9]{8}$/.test(sh.body.code), "sharing gives an 8-letter code");
+  const back = await call("GET", "/v1/share/" + sh.body.code.toLowerCase());
+  check(back.status === 200 && back.body.code === "NSPROF1:H4sIabc_-", "anyone can fetch a shared profile (any case)");
+  check((await call("GET", "/v1/share/ZZZZZZZZ")).status === 404, "unknown share codes are 404");
+  check((await call("GET", "/v1/share/x'; --")).status === 404, "bad share codes are 404");
+  for (let i = 0; i < 22; i++) await call("POST", "/v1/me/share", { code: "NSPROF1:p" + i }, T2);
+  check(db.prepare("SELECT COUNT(*) n FROM shares WHERE uuid = ?").get(SU).n === 20, "only the newest 20 shares are kept");
+  check((await call("GET", "/v1/share/" + sh.body.code)).status === 404, "the oldest share is gone");
+}
 console.log(fails ? `FAILED ${fails}/${n}` : `api: all ${n} checks passed`);
 process.exit(fails ? 1 : 0);

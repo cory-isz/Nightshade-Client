@@ -60,12 +60,20 @@ public final class ProfileManager {
    private String activeServerProfile;
    static final String CODE_PREFIX = "NSPROF1:";
    static final int MAX_CODE_BYTES = 262144;
+   static final int MAX_BACKUP_BYTES = 8388608;
+   private static final long AUTO_BACKUP_MS = 600000L;
+   private final Path cloudFile;
+   private long nextCloudCheck;
+   private int lastBackupHash;
+   private boolean cloudBusy;
+   private boolean cloudNoticeShown;
 
    public ProfileManager(ClientManager client, Path configRoot) {
       this.client = client;
       this.dir = configRoot.resolve("profiles");
       this.serversFile = this.dir.resolve("servers.json");
       this.gamesFile = this.dir.resolve("games.json");
+      this.cloudFile = this.dir.resolveSibling("cloud-backup.json");
    }
 
    public void init() {
@@ -79,6 +87,7 @@ public final class ProfileManager {
          }
 
          this.tickGame(mc);
+         this.tickCloud(mc);
       });
    }
 
@@ -98,7 +107,7 @@ public final class ProfileManager {
          try (DirectoryStream<Path> stream = Files.newDirectoryStream(this.dir, "*.json")) {
             for (Path path : stream) {
                String file = path.getFileName().toString();
-               if (!file.equals("servers.json") && !file.contains(".corrupt-")) {
+               if (!file.equals("servers.json") && !file.equals("games.json") && !file.contains(".corrupt-")) {
                   names.add(file.substring(0, file.length() - 5).replace('_', ' '));
                }
             }
@@ -260,6 +269,12 @@ public final class ProfileManager {
       return out.length() == 0 ? null : out.toString();
    }
 
+   /** Whether the text holds a long profile code. */
+   @Nullable
+   public static String codeBodyOf(String text) {
+      return codeBody(text);
+   }
+
    public ProfileManager.Imported importCode(String text) {
       String body = codeBody(text);
       if (body != null) {
@@ -321,6 +336,162 @@ public final class ProfileManager {
       } else {
          return new ProfileManager.Imported(null, "No profile code on your clipboard (they start with NSPROF1:)");
       }
+   }
+
+   // ---- cloud backup (1.53) ----
+
+   /** Your current settings and every saved profile, gzipped and base64url-encoded, or null if it couldn't be built. */
+   @Nullable
+   public String backupBlob() {
+      JsonObject root = new JsonObject();
+      root.addProperty("version", 1);
+      root.addProperty("saved", System.currentTimeMillis());
+      root.add("current", this.snapshot());
+      JsonObject saved = new JsonObject();
+
+      for (String name : this.list()) {
+         Path path = this.file(name);
+         JsonObject json = Files.exists(path) ? this.client.config().readJson(path) : null;
+         if (json != null) {
+            saved.add(name, json);
+         }
+      }
+
+      root.add("profiles", saved);
+
+      try {
+         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+
+         try (GZIPOutputStream gz = new GZIPOutputStream(bytes)) {
+            gz.write(root.toString().getBytes(StandardCharsets.UTF_8));
+         }
+
+         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray());
+      } catch (IOException e) {
+         return null;
+      }
+   }
+
+   /** Puts a backup back: saved profiles are written, then the settings are applied. Your keybinds stay as they are. Returns an error, or null. */
+   @Nullable
+   public String restoreBlob(String blob) {
+      JsonObject root;
+      try (GZIPInputStream gz = new GZIPInputStream(new ByteArrayInputStream(Base64.getUrlDecoder().decode(blob)))) {
+         byte[] raw = gz.readNBytes(MAX_BACKUP_BYTES + 1);
+         if (raw.length > MAX_BACKUP_BYTES) {
+            return "That backup is too big";
+         }
+
+         root = JsonParser.parseString(new String(raw, StandardCharsets.UTF_8)).getAsJsonObject();
+      } catch (Exception e) {
+         return "That backup is damaged";
+      }
+
+      if (!root.has("current") || !root.get("current").isJsonObject()) {
+         return "That backup is damaged";
+      }
+
+      if (root.has("profiles") && root.get("profiles").isJsonObject()) {
+         for (Entry<String, JsonElement> entry : root.getAsJsonObject("profiles").entrySet()) {
+            if (isValidName(entry.getKey()) && entry.getValue().isJsonObject()) {
+               this.client.config().write(this.file(entry.getKey()), entry.getValue().getAsJsonObject());
+            }
+         }
+      }
+
+      this.apply(root.getAsJsonObject("current"));
+      this.client.config().saveDirty();
+      this.linkCloud();
+      return null;
+   }
+
+   /** This install now backs up to the signed-in account by itself (after a manual backup or restore, or when the account has no backup yet). */
+   public void linkCloud() {
+      String who = accountName();
+      if (who != null) {
+         JsonObject json = Files.exists(this.cloudFile) ? this.client.config().readJson(this.cloudFile) : null;
+         JsonObject out = json == null ? new JsonObject() : json;
+         out.addProperty(who.toLowerCase(Locale.ROOT), true);
+         this.client.config().write(this.cloudFile, out);
+      }
+   }
+
+   private boolean cloudLinked() {
+      String who = accountName();
+      JsonObject json = who != null && Files.exists(this.cloudFile) ? this.client.config().readJson(this.cloudFile) : null;
+      return json != null && json.has(who.toLowerCase(Locale.ROOT));
+   }
+
+   @Nullable
+   private static String accountName() {
+      try {
+         return Minecraft.getInstance().getUser().getName();
+      } catch (RuntimeException e) {
+         return null;
+      }
+   }
+
+   /**
+    * Every 10 minutes while signed in: upload the backup if anything changed. A new install never uploads over a backup it
+    * hasn't restored, so a fresh PC can't wipe your settings; it tells you a backup is waiting instead.
+    */
+   private void tickCloud(Minecraft mc) {
+      long now = System.currentTimeMillis();
+      if (this.cloudBusy || now < this.nextCloudCheck || !com.nightshade.cosmetic.CloudSync.online()) {
+         return;
+      }
+
+      this.nextCloudCheck = now + AUTO_BACKUP_MS;
+      if (this.cloudLinked()) {
+         // the blob holds a timestamp, so compare a hash without it
+         int hash = this.backupHashWithoutTime();
+         String blob = hash != this.lastBackupHash ? this.backupBlob() : null;
+         if (blob != null) {
+            this.cloudBusy = true;
+            com.nightshade.cosmetic.CloudSync.uploadBackup(blob, error -> {
+               this.cloudBusy = false;
+               if (error == null) {
+                  this.lastBackupHash = hash;
+               }
+            });
+         }
+      } else {
+         this.cloudBusy = true;
+         com.nightshade.cosmetic.CloudSync.fetchBackup(r -> {
+            this.cloudBusy = false;
+            if (r != null) {
+               if (r.has("data") && r.get("data").isJsonPrimitive()) {
+                  if (this.cloudNoticeShown) {
+                     return;
+                  }
+
+                  this.cloudNoticeShown = true;
+                  this.client.notifications().info("Cloud backup", "Your settings backup was found - open Profiles and press Restore");
+               } else {
+                  this.linkCloud();
+                  this.nextCloudCheck = 0L;
+               }
+            }
+         });
+      }
+   }
+
+   private int backupHashWithoutTime() {
+      JsonObject root = new JsonObject();
+      root.add("current", this.snapshot());
+      JsonObject saved = new JsonObject();
+
+      for (String name : this.list()) {
+         Path path = this.file(name);
+         JsonObject json = Files.exists(path) ? this.client.config().readJson(path) : null;
+         if (json != null) {
+            saved.add(name, json);
+         }
+      }
+
+      root.add("profiles", saved);
+      int h = root.toString().hashCode();
+      return h == 0 ? 1 : h;
    }
 
    public String save(String name) {
