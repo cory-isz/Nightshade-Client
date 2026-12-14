@@ -57,6 +57,8 @@ public final class ModuleIcons {
          case "Last Death" -> Items.SKELETON_SKULL;
          case "Light Level" -> Items.TORCH;
          case "Memory Usage" -> Items.COMPARATOR;
+         case "Frame Time Graph" -> Items.REPEATER;
+         case "Lag Spike Finder" -> Items.SPYGLASS;
          case "Minimap" -> Items.FILLED_MAP;
          case "Module List" -> Items.BOOKSHELF;
          case "Pack Display" -> Items.PAINTING;

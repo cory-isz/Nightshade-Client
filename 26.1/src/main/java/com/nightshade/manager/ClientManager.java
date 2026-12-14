@@ -108,6 +108,7 @@ public final class ClientManager {
          Wardrobe.tick(client);
          ServerWatch.tick(client);
          Friends.tick(client);
+         com.nightshade.mods.SpikeWatch.onTick(client);
          com.nightshade.module.utility.ChatTabs.tick(client);
          RecentGames.tick(client);
          com.nightshade.mods.FirstFpsTest.tick(client);
@@ -115,6 +116,7 @@ public final class ClientManager {
       HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("nightshade", "hud"), (context, tickCounter) -> {
          this.frameTimes.onFrame();
          PerformancePack.onFrame();
+         com.nightshade.mods.SpikeWatch.onFrame();
          if (!this.mc.options.hideGui) {
             float tickDelta = tickCounter.getGameTimeDeltaPartialTick(true);
             long start = System.nanoTime();

@@ -147,6 +147,8 @@ public final class ModuleRegistry {
       manager.register(new SprintTrainerHud());
       manager.register(new TargetHud());
       manager.register(new MemoryHud());
+      manager.register(new com.nightshade.module.hud.FrameTimeHud());
+      manager.register(new com.nightshade.module.performance.PerformanceHelper());
       manager.register(new SpeedHud());
       manager.register(new Cosmetics());
       manager.register(new Snaplook());
