@@ -6,12 +6,12 @@ UA = 'nightshade-release-tool/1.0'; API = 'https://api.modrinth.com/v2'
 def curl(*a): return subprocess.run(['curl', '-sS', '-A', UA, *a], capture_output=True, text=True).stdout
 if any(v['version_number'] == ver for v in json.loads(curl(f'{API}/project/AHi7cwdN/version'))):
     sys.exit('already on Modrinth')
-order = ['1.21.11', '1.21.8', '26.1', '26.2', '26.3']  # first one is the primary file
+order = ['1.21.11', '1.21.8', '26.1', '26.2', '26.3', '26.4']  # first one is the primary file
 files = [os.path.join(jars, f'Nightshade-Client{ver}-{m}.jar') for m in order]
 assert all(os.path.exists(f) for f in files), files
 data = {'name': f'Nightshade Client {ver}', 'version_number': ver, 'changelog': open(changelog).read(),
         'dependencies': [{'project_id': 'P7dR8mSH', 'dependency_type': 'required'}],  # Fabric API
-        'game_versions': ['1.21.8', '1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3'], 'version_type': 'release',
+        'game_versions': ['1.21.8', '1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4'], 'version_type': 'release',
         'loaders': ['fabric'], 'featured': False, 'project_id': 'AHi7cwdN', 'status': 'listed',
         'file_parts': [f'f{i}' for i in range(5)], 'primary_file': 'f0'}
 json.dump(data, open('mr.json', 'w'))

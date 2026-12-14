@@ -2,7 +2,7 @@
 # Needs a CurseForge token in the X-Api-Token header (never commit it).
 import json, subprocess, sys, os
 ver, jars, changelog = sys.argv[1], sys.argv[2], sys.argv[3]
-ids = {'1.21.8': [13620], '1.21.11': [14406], '26.1': [15933, 16021, 16082], '26.2': [16498], '26.3': [17045]}
+ids = {'1.21.8': [13620], '1.21.11': [14406], '26.1': [15933, 16021, 16082], '26.2': [16498], '26.3': [17045], '26.4': [17552]}
 common = [7499, 9638]  # Fabric, Client
 cl = open(changelog).read()
 for mc, gv in ids.items():
