@@ -853,9 +853,9 @@ public final class WardrobeScreen extends NsMenuScreen {
 
          y += 12;
          int gap = 6;
-         int cols = Math.max(2, Math.min(lim.size(), (x2 - x1 + gap) / (74 + gap)));
+         int cols = Math.max(2, Math.min(lim.size(), (x2 - x1 + gap) / (96 + gap)));
          int cw = (x2 - x1 - gap * (cols - 1)) / cols;
-         int ch = 74;
+         int ch = 96;
 
          for (int i = 0; i < lim.size(); i++) {
             int cx = x1 + i % cols * (cw + gap);
@@ -868,15 +868,15 @@ public final class WardrobeScreen extends NsMenuScreen {
 
       Catalog.Item featured = Shop.featured();
       if (featured != null) {
-         this.shopCard(ctx, featured, x1, y, x2, y + 64, mx, my, top, bottom, "FEATURED DEAL", now);
-         y += 72;
+         this.shopCard(ctx, featured, x1, y, x2, y + 80, mx, my, top, bottom, "FEATURED DEAL", now);
+         y += 88;
       }
 
       Catalog.Item flash = Shop.flash();
       if (flash != null) {
          String ends = "FLASH DEAL  ·  ends in " + Shop.format(Shop.millisToFlashEnd());
-         this.shopCard(ctx, flash, x1, y, x2, y + 50, mx, my, top, bottom, ends, now);
-         y += 62;
+         this.shopCard(ctx, flash, x1, y, x2, y + 62, mx, my, top, bottom, ends, now);
+         y += 74;
       }
 
       List<Catalog.Item> daily = Shop.daily();
@@ -885,9 +885,9 @@ public final class WardrobeScreen extends NsMenuScreen {
          y += 12;
          int n = daily.size() - 1;
          int gap = 6;
-         int cols = Math.max(2, Math.min(n, (x2 - x1 + gap) / (74 + gap)));
+         int cols = Math.max(2, Math.min(n, (x2 - x1 + gap) / (96 + gap)));
          int cw = (x2 - x1 - gap * (cols - 1)) / cols;
-         int ch = 74;
+         int ch = 96;
 
          for (int i = 0; i < n; i++) {
             int cx = x1 + i % cols * (cw + gap);
@@ -905,7 +905,7 @@ public final class WardrobeScreen extends NsMenuScreen {
          boolean side = x2 - x1 >= 300;
          int gap = 6;
          int cw = side ? (x2 - x1 - gap) / 2 : x2 - x1;
-         int ch = 56;
+         int ch = 68;
 
          for (int i = 0; i < weekly.size(); i++) {
             int cx = side ? x1 + i % 2 * (cw + gap) : x1;
@@ -972,9 +972,10 @@ public final class WardrobeScreen extends NsMenuScreen {
          boolean wide = w > h * 2;
          if (wide) {
             int ts = h - 10;
-            RenderUtil.roundedRect(ctx, x1 + 5, y1 + 5, x1 + 5 + ts, y1 + 5 + ts, 6, 1073741824);
-            this.thumbnail(ctx, it, x1 + 7, y1 + 7, ts - 4, ts - 4);
-            int tx = x1 + ts + 14;
+            int tsw = ts * 4 / 3; // the icons are 4:3, so the preview gets the width it needs
+            RenderUtil.roundedRect(ctx, x1 + 5, y1 + 5, x1 + 5 + tsw, y1 + 5 + ts, 6, 1073741824);
+            this.thumbnail(ctx, it, x1 + 7, y1 + 7, tsw - 4, ts - 4);
+            int tx = x1 + tsw + 14;
             int tw = x2 - 8 - tx;
             int ty = y1 + 7;
             if (label != null) {
@@ -992,7 +993,7 @@ public final class WardrobeScreen extends NsMenuScreen {
 
             price(ctx, it, tx, y2 - 14, false);
          } else {
-            this.thumbnail(ctx, it, x1 + 4, y1 + 4, w - 8, h - 32);
+            this.thumbnail(ctx, it, x1 + 3, y1 + 3, w - 6, h - 30);
             Fonts.drawCentered(ctx, Fonts.trim(it.name, w - 6), (x1 + x2) / 2, y2 - 26, -1906960, false);
             price(ctx, it, (x1 + x2) / 2, y2 - 14, true);
             ctx.fill(x1 + 9, y2 - 3, x2 - 9, y2 - 1, tierColor(it.tier));

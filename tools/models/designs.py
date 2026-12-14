@@ -345,65 +345,6 @@ def branch(m, bone, s, pts, thick, paint):
 
 
 @model
-def w_sakura():
-    def extra(m, wing, glow, s, k, f):
-        bark = Paint.grad("#5a3a2e", "#3a241c", edge=0.15, noise=5)
-        branch(m, wing, s, [[s * 2, 22.8, 3.4], [s * 6, 24.5, 4.4], [s * 9.5, 26.8, 3.8], [s * 13, 27.6, 4.6]], 1.1, bark)
-        petal = Paint.grad("#ffd6e6", "#ff9cc2", edge=0.1, noise=4)
-        for j, t in enumerate((0.25, 0.45, 0.62, 0.8, 0.97)):
-            x = s * (2 + t * 11)
-            y = 23.6 + t * 4.2 + (0.6 if j % 2 else -0.3)
-            z = 4.8 + 0.2 * (j % 2)
-            for rz in (0, 36, 72):                               # five-petalled blossoms
-                m.cube(wing, [x - 1.1, y - 0.35, z], [2.2, 0.7, 0.3], petal, rotation=(0, 0, rz), pivot=[x, y, z])
-            m.cube(wing, [x - 0.3, y - 0.3, z + 0.15], [0.6, 0.6, 0.3], Paint.solid("#ffe066"))
-    return feathered("sakura", "#ffc3d8", "#ff8fb6", "#ffe0ea", "#5a3a2e",
-                     painter=lambda b, t, seed, **_: petal_paint(b, t, seed),
-                     cover_painter=lambda b, t, seed: petal_paint("#ffe6ef", "#ffb3cc", seed), n=9, span=11.5,
-                     lengths=(7, 13), width=2.6, jitter=0.1, fan=(0, 48), cup=0.35, layers=2, extra=extra)
-
-
-# ---------------------------------------------------------------- insect wings
-
-def lobe(u, v, cx, cy, rx, ry, tail=None):
-    inside = ((u - cx) / rx) ** 2 + ((v - cy) / ry) ** 2 < 1
-    if tail:
-        tx, ty, tw = tail
-        t = np.clip((v - cy) / (ty - cy + 1e-6), 0, 1)
-        inside |= (np.abs(u - (cx + (tx - cx) * t)) < tw * (1 - t) + 0.02) & (v > cy) & (v < ty)
-    return inside
-
-
-def insect(ident, fore_fn, hind_fn, glow=False, fore=(13, 11), hind=(10, 9), idle=(6, 2.6, 22), fly=(38, 0.5, 8),
-           tex=512, extra=None, tilt=(12, 22)):
-    m = Model(ident, tex=tex, density=5)
-    names = []
-    for side, s in SIDES:
-        bone = f"glow_{side}_wing" if glow else f"{side}_wing"
-        m.bone(bone, [s * 1.5, 21, 2.6])
-        names.append((bone, s, 0.0))
-        b = m.bones[-1]
-        fw, fh = fore
-        hw, hh = hind
-        x0, x1 = s * 1.5, s * (1.5 + fw)
-        plane(m, b, x0, x1, 21, 21 + fh, 3.0, Paint.field(fore_fn, noise=2), root_x=x0,
-              rotation=(0, -s * tilt[0], -s * 12), pivot=[s * 1.5, 21.5, 3.0])
-        x1 = s * (1.5 + hw)
-        plane(m, b, x0, x1, 21 - hh, 21.5, 3.4, Paint.field(hind_fn, noise=2), root_x=x0,
-              rotation=(0, -s * tilt[1], s * 10), pivot=[s * 1.5, 21, 3.4])
-        if extra:
-            extra(m, b, s)
-    wing_anims(m, names, idle=idle, fly=fly)
-    return m
-
-
-def veins(u, v, n=5, w=0.035):
-    """n veins fanning out from the root corner (u 0, v 1)."""
-    a = np.arctan2(1.0 - v, u + 0.02)
-    return np.abs(np.sin(a * 2 * n)) < w * 4
-
-
-@model
 def w_bee():
     def fore(u, v):
         inside = lobe(u, v, 0.55, 0.62, 0.48, 0.4)
@@ -1377,61 +1318,6 @@ def gear(m, bone, c, r, teeth, paint, hub):
 
 
 @model
-def w_origami():
-    """Folded paper: each panel is two flaps meeting at a crease, so the wing has real folds."""
-    m = Model("origami", tex=512, density=4)
-    names = []
-    # each flap is a paper triangle: full width at the crease, tapering to the tip
-    paper = lambda c1, c2, fold: Paint.field(lambda u, v: rgba(mix(mix(c1, c2, v), "#ffffff", 0.3 * (np.abs(u - 0.5) < 0.03)),
-                                                               alpha((u if fold > 0 else 1 - u) < 1.05 - v)), noise=2)
-    cols = [("#fdfbf4", "#e9e2d0"), ("#f7d2dc", "#e8a8bb"), ("#fdfbf4", "#e9e2d0"), ("#cfe4f7", "#9cc2e6"),
-            ("#fdfbf4", "#e9e2d0")]
-    for side, s in SIDES:
-        bone = f"{side}_wing"
-        w = m.bone(bone, [s * 2, 22.5, 2.6])
-        names.append((bone, s, 0.0))
-        for i, (c1, c2) in enumerate(cols):
-            t = i / 4
-            hx, hy = s * (2.5 + t * 8.0), 23.0 + t * 4.0
-            length = 9 + t * 5
-            ang = -s * (6 + i * 9)
-            for fold in (-1, 1):                         # the two flaps of each fold
-                m.cube(w, [hx - (2.2 if fold < 0 else 0), hy - length, 3.2 + 0.3 * i], [2.2, length, 0.12],
-                       paper(c1, c2, fold), rotation=(0, fold * 40, ang), pivot=[hx, hy, 3.3 + 0.3 * i],
-                       faces=("north", "south"))
-    wing_anims(m, names, idle=(3, 3.0, 20), fly=(28, 0.8, 6))
-    return m
-
-
-@model
-def w_prism():
-    """Glass blades, each one a colour of the rainbow, with a light core running through them."""
-    m = Model("prism", tex=512, density=4)
-    names = []
-    hues = ["#ff4d6d", "#ff9a3c", "#ffe14a", "#5cff8a", "#4ad8ff", "#5a7bff", "#b45cff"]
-    frame = Paint.grad("#f4f6fa", "#b8c0cc", edge=0.15, noise=2, shine=0.4)
-    for side, s in SIDES:
-        bone = f"{side}_wing"
-        w = m.bone(bone, [s * 2, 22.5, 2.6])
-        names.append((bone, s, 0.0))
-        g = m.bone(f"glow_{side}_glass", [s * 2, 22.5, 2.6], parent=bone)
-        seg(m, w, [s * 2.5, 23, 3.2], [s * 13.5, 29.5, 3.2], 1.0, frame)
-        for i, h in enumerate(hues):
-            t = i / 6
-            hx, hy = s * (3.0 + t * 9.5), 23.4 + t * 5.6
-            length = 9 + t * 7
-            rot = (0, s * 14 * t, -s * (2 + i * 7))
-            glass = Paint.field(lambda u, v, h=h: rgba(mix(mix("#ffffff", h, 0.35 + 0.5 * v), "#ffffff",
-                                                           0.7 * (np.abs(u - 0.5) < 0.07)),
-                                                       alpha(v < 1 - 0.35 * np.abs(u - 0.5) * 2) * 0.7), noise=0)
-            m.cube(g, [hx - 1.0, hy - length, 3.4 + 0.12 * i], [2.0, length, 0.5], glass, rotation=rot,
-                   pivot=[hx, hy, 3.5])
-            m.cube(w, [hx - 0.5, hy - 0.5, 3.1 + 0.12 * i], [1.0, 1.0, 1.0], frame)
-    wing_anims(m, names, idle=(3, 3.0, 18), fly=(24, 0.9, 6))
-    return m
-
-
-@model
 def w_biolume():
     """Deep-sea fins: dark see-through membranes with glowing spots and frilled glowing edges that ripple."""
     m = Model("biolume", tex=512, density=4)
@@ -1603,4 +1489,209 @@ def pet_winter_reindeer():
     m.anim("sleep", 3.0, {"head": {"rotation": [25, 0, 0]}, "leg_lf": {"rotation": [-80, 0, 0]},
                           "leg_rf": {"rotation": [-80, 0, 0]}, "leg_lb": {"rotation": [80, 0, 0]},
                           "leg_rb": {"rotation": [80, 0, 0]}, "body": {"position": [0, -2.5, 0]}})
+    return m
+
+
+# ---------------------------------------------------------------- 1.55 remodels: origami, prism, sakura
+
+def osc(amp, period, phase=0.0, steps=12):
+    """Looping rotation keys: amp (x, y, z) degrees times a sine over one period."""
+    keys = {}
+    for i in range(steps + 1):
+        w = math.sin(2 * math.pi * i / steps + phase)
+        keys[f"{period * i / steps:.4f}".rstrip("0").rstrip(".") if i else "0.0"] = {
+            "post": [round(a * w, 3) for a in amp], "lerp_mode": "catmullrom"}
+    return keys
+
+
+def add_tracks(m, name, bones):
+    m.anims[f"animation.{m.id}.{name}"]["bones"].update(bones)
+
+
+def hsv(h, s, v):
+    """Arrays of hue (0..1), saturation, value -> (..., 4) RGBA."""
+    h = np.asarray(h, float) % 1.0
+    i = np.floor(h * 6)
+    f = h * 6 - i
+    p, q, t = v * (1 - s), v * (1 - s * f), v * (1 - s * (1 - f))
+    i = i.astype(int) % 6
+    r = np.choose(i, [v, q, p, p, t, v])
+    g = np.choose(i, [t, v, v, q, p, p])
+    b = np.choose(i, [p, p, t, v, v, q])
+    return np.stack([r * 255, g * 255, b * 255, np.full_like(r, 255.0)], -1)
+
+
+@model
+def w_origami():
+    """A paper crane's wing: wide folded facets at the shoulder and long pointed flaps at the tip, folded on their own
+    joint so the tips trail behind every beat. Alternate facets tilt the other way, so the folds catch the light."""
+    m = Model("origami", tex=512, density=4)
+    names = []
+    washi = lambda c1, c2, pat: (lambda u, v: mix(mix(c1, c2, v), pat, 0.18 * (((np.floor(u * 7) + np.floor(v * 11)) % 2) == 0)))
+
+    def facet(c1, c2, pat, shade, point="down"):
+        def fn(u, v):
+            col = washi(c1, c2, pat)(u, v)
+            col = mix(col, "#000000", shade * (u > 0.5))                   # the far half of the facet is in shadow
+            col = mix(col, "#ffffff", 0.55 * (np.abs(u - 0.5) < 0.025))    # the crease
+            edge = np.abs(u - 0.5) * 2
+            inside = edge < (1 - v) if point == "down" else edge < v
+            col = mix(col, "#b9ae96", 0.5 * (np.abs(edge - ((1 - v) if point == "down" else v)) < 0.05))  # paper edge
+            return rgba(col, alpha(inside))
+        return Paint.field(fn, noise=2)
+
+    inner = [("#fffdf6", "#efe6d2", "#e8d9bc"), ("#fff4f0", "#f6c9c2", "#eab3aa"), ("#fffdf6", "#efe6d2", "#e8d9bc")]
+    outer = [("#f9b9ad", "#e66f62", "#c9483f"), ("#fffdf6", "#efe6d2", "#d9c9a8"), ("#9cc8ef", "#4f8fd4", "#2f6cb3"),
+             ("#f9b9ad", "#e66f62", "#c9483f")]
+    for side, s in SIDES:
+        bone = f"{side}_wing"
+        w = m.bone(bone, [s * 2, 22.5, 2.6])
+        names.append((bone, s, 0.0))
+        tip = m.bone(f"{side}_tip", [s * 8.5, 26.2, 3.4], parent=bone)
+        for i, (c1, c2, pat) in enumerate(inner):                         # three broad folds from the shoulder
+            hx, hy, z = s * (2.6 + i * 2.2), 23.2 + i * 1.1, 3.1 + 0.25 * i
+            m.cube(w, [hx - 2.6, hy - 9.0 + i, z], [5.2, 9.0 - i, 0.1], facet(c1, c2, pat, 0.18),
+                   rotation=(0, (1 if i % 2 else -1) * 28, -s * (4 + i * 8)), pivot=[hx, hy, z], faces=("north", "south"))
+        seg(m, w, [s * 2.4, 22.8, 3.0], [s * 8.6, 26.2, 3.4], 0.35, Paint.solid("#e9dfc8"))   # the folded leading edge
+        for i, (c1, c2, pat) in enumerate(outer):                         # long flaps that point out and back
+            hx, hy, z = s * (8.4 + i * 1.6), 26.2 + i * 0.7, 3.5 + 0.2 * i
+            length = 12 - i * 1.5
+            m.cube(tip, [hx - 1.5, hy - length, z], [3.0, length, 0.1], facet(c1, c2, pat, 0.22),
+                   rotation=(0, (1 if i % 2 else -1) * 32, -s * (22 + i * 14)), pivot=[hx, hy, z], faces=("north", "south"))
+        m.cube(tip, [s * 8.5 - 0.6, 25.6, 3.0], [1.2, 1.2, 1.0], Paint.solid("#d9c9a8"))  # the fold joint
+    wing_anims(m, names, idle=(3, 3.0, 20), fly=(28, 0.8, 6))
+    for side, s in SIDES:   # the tip flaps lag a quarter beat behind and fold in on the upstroke
+        add_tracks(m, "idle", {f"{side}_tip": {"rotation": osc((0, s * 6, s * 3), 3.0, phase=-1.2)}})
+        add_tracks(m, "fly", {f"{side}_tip": {"rotation": osc((4, s * 22, s * 8), 0.8, phase=-1.4, steps=8)}})
+    return m
+
+
+@model
+def w_prism():
+    """Crystal shards along a silver arc. Light runs through each shard as a rainbow, every shard on its own joint so
+    they ripple one after another, with little loose crystals floating round the tips."""
+    m = Model("prism", tex=512, density=4)
+    names = []
+    frame = Paint.grad("#f6f8fc", "#9aa4b4", edge=0.15, noise=2, shine=0.5)
+
+    def shard(offset):
+        def fn(u, v):
+            x = np.abs(u - 0.5) * 2
+            # a long hexagonal crystal: straight sides, then a faceted point over the last quarter
+            inside = np.where(v < 0.72, x < 0.92, x < (1 - v) / 0.28 * 0.92)
+            col = hsv(offset + v * 0.55, 0.55 + 0.3 * v, 1.0)
+            col = mix(col, "#ffffff", 0.75 * (x < 0.12) + 0.35 * (np.abs(x - 0.55) < 0.05))  # bright core, a facet line
+            col = mix(col, "#ffffff", 0.6 * (np.abs(x - np.where(v < 0.72, 0.92, (1 - v) / 0.28 * 0.92)) < 0.07))
+            return rgba(col, alpha(inside) * (0.62 + 0.3 * (x < 0.12)))
+        return Paint.field(fn, noise=0)
+
+    def gem(c):
+        return Paint.field(lambda u, v: rgba(mix(c, "#ffffff", 0.5 * (np.abs(u - v) < 0.12)),
+                                             alpha(np.abs(u - 0.5) + np.abs(v - 0.5) < 0.5) * 0.85), noise=0)
+
+    idle_b, fly_b = {}, {}
+    for side, s in SIDES:
+        bone = f"{side}_wing"
+        w = m.bone(bone, [s * 2, 22.5, 2.6])
+        names.append((bone, s, 0.0))
+        arc = [[s * 2.4, 23.0, 3.2], [s * 6.5, 26.2, 3.4], [s * 10.5, 28.6, 3.6], [s * 14.0, 29.6, 3.8]]
+        branch(m, w, s, arc, 0.9, frame)
+        for i in range(8):
+            t = i / 7
+            hx = s * (3.0 + t * 10.5)
+            hy = 23.4 + 6.0 * math.sin(t * math.pi / 2)
+            z = 3.5 + 0.1 * i
+            b = f"glow_{side}_shard{i}"
+            bd = m.bone(b, [hx, hy, z], parent=bone)
+            length = 8 + 8 * math.sin(t * math.pi * 0.85)
+            rot = (0, s * 10 * t, -s * (2 + i * 7.5))
+            m.cube(bd, [hx - 1.1, hy - length, z], [2.2, length, 0.1], shard(i / 8), rotation=rot, pivot=[hx, hy, z],
+                   faces=("north", "south"))
+            m.cube(bd, [hx - 0.6, hy - length * 0.6, z + 0.35], [1.2, length * 0.6, 0.1], shard(i / 8 + 0.3),
+                   rotation=(rot[0], rot[1] - s * 12, rot[2]), pivot=[hx, hy, z + 0.35], faces=("north", "south"))
+            m.cube(w, [hx - 0.45, hy - 0.45, z - 0.4], [0.9, 0.9, 0.9], frame)                          # its setting
+            idle_b[b] = {"rotation": osc((2, 0, s * 3), 3.0, phase=i * 0.7)}
+            fly_b[b] = {"rotation": osc((3, s * 4, s * 7), 0.9, phase=i * 0.5, steps=8)}
+        f = f"glow_{side}_sparks"
+        fd = m.bone(f, [s * 14, 27, 4.2], parent=bone)
+        for k, (dx, dy, c) in enumerate(((0.5, 1.5, "#ff8ad8"), (2.5, -2.0, "#8affe6"), (-1.0, -4.5, "#fff38a"))):
+            x, y = s * (14 + dx), 27 + dy
+            m.cube(fd, [x - 0.6, y - 0.6, 4.2], [1.2, 1.2, 0.1], gem(c), rotation=(0, 0, 45), pivot=[x, y, 4.25],
+                   faces=("north", "south"))
+        idle_b[f] = {"rotation": osc((0, 0, s * 8), 3.0), "position": {
+            "0.0": {"post": [0, 0, 0], "lerp_mode": "catmullrom"}, "1.5": {"post": [0, 0.8, 0], "lerp_mode": "catmullrom"},
+            "3.0": {"post": [0, 0, 0], "lerp_mode": "catmullrom"}}}
+    wing_anims(m, names, idle=(3, 3.0, 18), fly=(24, 0.9, 6))
+    add_tracks(m, "idle", idle_b)
+    add_tracks(m, "fly", fly_b)
+    return m
+
+
+@model
+def w_sakura():
+    """A blossoming cherry branch: a crooked branch with two drooping twigs, clusters of five-petalled flowers, a few
+    young leaves, a fringe of hanging petals that makes the wing's outline, and petals that drift off and fall."""
+    m = Model("sakura", tex=512, density=4)
+    names = []
+    bark = Paint.grad("#6b4535", "#3e271e", edge=0.2, noise=6)
+    pinks = [("#ffe3ee", "#ff9fc3"), ("#fff0f5", "#ffb8d2"), ("#ffd0e2", "#f582ab")]
+    leaf = leaf_paint("#8fcf6a", "#5a9a3e", seed=3)
+    rng = np.random.default_rng(55)
+
+    def blossom(bone, x, y, z, size, k, tilt=0.0):
+        base, tipc = pinks[k % 3]
+        pp = petal_paint(base, tipc, seed=k)
+        for j in range(5):
+            m.cube(bone, [x - size * 0.4, y, z], [size * 0.8, size, 0.1], pp, rotation=(tilt, 0, j * 72 + k * 11),
+                   pivot=[x, y, z], faces=("north", "south"))
+        m.cube(bone, [x - 0.3, y - 0.3, z + 0.12], [0.6, 0.6, 0.15], Paint.solid("#ffd447"), faces=("north", "south"))
+
+    idle_b, fly_b = {}, {}
+    for side, s in SIDES:
+        bone = f"{side}_wing"
+        w = m.bone(bone, [s * 2, 22.5, 2.6])
+        names.append((bone, s, 0.0))
+        main = [[s * 2.2, 22.8, 3.2], [s * 5.5, 24.6, 3.8], [s * 8.2, 25.4, 3.4], [s * 11.0, 27.4, 4.0], [s * 14.0, 28.2, 3.8]]
+        branch(m, w, s, main, 1.2, bark)
+        twigs = []
+        for n, (start, pts) in enumerate(((main[1], [[s * 6.5, 21.0, 4.0], [s * 7.2, 18.2, 4.3]]),
+                                          (main[3], [[s * 12.2, 24.0, 4.4], [s * 12.8, 21.0, 4.6]]))):
+            tb = f"{side}_twig{n}"
+            td = m.bone(tb, list(start), parent=bone)
+            branch(m, td, s, [start] + pts, 0.7, bark)
+            twigs.append((td, [start] + pts))
+            idle_b[tb] = {"rotation": osc((0, 0, s * 5), 3.0, phase=0.8 + n)}
+            fly_b[tb] = {"rotation": osc((0, s * 6, s * 10), 0.9, phase=-1.0 - n * 0.4, steps=8)}
+        # hanging petals along the bottom give the wing its shape
+        for i in range(10):
+            t = i / 9
+            hx, hy = s * (2.8 + t * 11.0), 23.2 + t * 4.4
+            length = 6 + 7 * math.sin(t * math.pi * 0.9 + 0.2)
+            c1, c2 = pinks[i % 3]
+            m.cube(w, [hx - 1.3, hy - length, 3.0 + 0.08 * i], [2.6, length, 0.1], petal_paint(c1, c2, seed=40 + i),
+                   rotation=(0, s * 8, -s * (4 + 34 * t)), pivot=[hx, hy, 3.0], faces=("north", "south"))
+        # flower clusters on the branch and twigs
+        k = 0
+        for bname, pts in [(w, main)] + twigs:
+            for a, b in zip(pts, pts[1:]):
+                for f in (0.3, 0.75):
+                    p = np.array(a) + (np.array(b) - np.array(a)) * f
+                    blossom(bname, *(p + [rng.uniform(-0.6, 0.6), rng.uniform(-0.5, 0.8), 0.7]),
+                            size=1.6 + 0.4 * (k % 2), k=k, tilt=rng.uniform(-15, 15))
+                    k += 1
+        for (x, y, rz) in ((s * 4.2, 25.6, 30), (s * 9.6, 27.2, -20), (s * 12.6, 29.0, 50)):
+            m.cube(w, [x - 0.8, y, 4.0], [1.6, 2.6, 0.1], leaf, rotation=(0, 0, s * rz), pivot=[x, y, 4.0], faces=("north", "south"))
+        # petals that drift off the wing and fall, one after another
+        d = f"{side}_drift"
+        dd = m.bone(d, [s * 9, 22, 4.5], parent=bone)
+        for j in range(3):
+            x, y = s * (6 + j * 3), 22 - j
+            m.cube(dd, [x - 0.5, y - 0.6, 4.5], [1.0, 1.2, 0.1], petal_paint(*pinks[j], seed=90 + j),
+                   rotation=(20 * j, 0, 40 * j), pivot=[x, y, 4.5], faces=("north", "south"))
+        idle_b[d] = {"position": {
+            "0.0": {"post": [0, 0, 0]}, "2.9": {"post": [s * 2.5, -9, 1.5]}, "2.95": {"post": [0, 0, 0]}, "3.0": {"post": [0, 0, 0]}},
+            "rotation": {"0.0": {"post": [0, 0, 0]}, "2.9": {"post": [80, 40, 200]}, "2.95": {"post": [0, 0, 0]}, "3.0": {"post": [0, 0, 0]}}}
+    wing_anims(m, names, idle=(4, 3.0, 18), fly=(26, 0.9, 5))
+    add_tracks(m, "idle", idle_b)
+    add_tracks(m, "fly", fly_b)
     return m

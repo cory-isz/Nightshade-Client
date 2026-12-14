@@ -123,10 +123,10 @@ public final class Catalog {
       wing("monarch", "Monarch Wings", Catalog.Tier.RARE, 900, "Orange butterfly wings with white spots");
       wing("morpho", "Morpho Wings", Catalog.Tier.RARE, 900, "Bright blue butterfly wings that shimmer");
       wing("luna", "Luna Wings", Catalog.Tier.RARE, 900, "Pale green moth wings with long tails");
-      wing("sakura", "Sakura Wings", Catalog.Tier.RARE, 900, "Wings made of cherry blossom petals");
-      wing("origami", "Origami Wings", Catalog.Tier.RARE, 900, "Folded paper flaps with real creases");
+      wing("sakura", "Sakura Wings", Catalog.Tier.RARE, 900, "A blossoming cherry branch that drops petals as you go");
+      wing("origami", "Origami Wings", Catalog.Tier.RARE, 900, "A folded paper crane wing with tips that trail every beat");
       wing("biolume", "Biolume Wings", Catalog.Tier.LEGENDARY, 2500, "Dark deep-sea fins with a glowing rim and trailing tendrils");
-      wing("prism", "Prism Wings", Catalog.Tier.MYTHIC, 6000, "Glass blades in every colour of the rainbow");
+      wing("prism", "Prism Wings", Catalog.Tier.MYTHIC, 6000, "Crystal shards that ripple with rainbow light");
       wing("void", "Void Wings", Catalog.Tier.LEGENDARY, 2500, "Dark membrane wings with a violet glow");
       wing("dragon", "Dragon Wings", Catalog.Tier.LEGENDARY, 2500, "Green dragon wings with golden claws");
       wing("demon", "Demon Wings", Catalog.Tier.LEGENDARY, 2500, "Blood-red membrane wings with burning edges");
