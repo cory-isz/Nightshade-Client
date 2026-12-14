@@ -25,3 +25,8 @@ CREATE TABLE IF NOT EXISTS gifts (uuid TEXT NOT NULL, week INTEGER NOT NULL, ite
 CREATE TABLE IF NOT EXISTS settings (uuid TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS shares (code TEXT PRIMARY KEY, uuid TEXT NOT NULL, data TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS shares_uuid ON shares (uuid, created);
+CREATE TABLE IF NOT EXISTS friendlists (uuid TEXT NOT NULL, name_key TEXT NOT NULL, PRIMARY KEY (uuid, name_key));
+CREATE INDEX IF NOT EXISTS friendlists_name ON friendlists (name_key, uuid);
+CREATE INDEX IF NOT EXISTS players_lname ON players (lower(name));
+CREATE TABLE IF NOT EXISTS whereabouts (uuid TEXT PRIMARY KEY, address TEXT NOT NULL, ts INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS friend_invites (to_uuid TEXT NOT NULL, from_name TEXT NOT NULL, address TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (to_uuid, from_name));

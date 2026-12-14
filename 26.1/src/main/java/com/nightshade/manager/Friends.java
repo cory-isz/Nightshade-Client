@@ -96,6 +96,7 @@ public final class Friends {
          }
 
          save();
+         com.nightshade.cosmetic.CloudSync.friendsChanged();
          return true;
       }
    }
@@ -232,7 +233,116 @@ public final class Friends {
       return data().friends.get(key(name));
    }
 
+   // ---- 1.54: which server friends are on, join them, invite them ----
+
+   public record Status(String name, boolean online, String address) {
+   }
+
+   public record Invite(String from, String address, long at) {
+   }
+
+   private static volatile Map<String, Friends.Status> statuses = Map.of();
+   private static final List<Friends.Invite> invites = new ArrayList<>();
+   private static final long INVITE_MS = 600000L;
+
+   /** What the server knows about a mutual friend, or null if they aren't one (or aren't on Nightshade). */
+   @Nullable
+   public static Friends.Status status(String name) {
+      return statuses.get(key(name));
+   }
+
+   public static void setStatuses(List<Friends.Status> list) {
+      Map<String, Friends.Status> m = new java.util.HashMap<>();
+      for (Friends.Status s : list) {
+         m.put(key(s.name()), s);
+      }
+
+      statuses = m;
+   }
+
+   public static synchronized boolean shareServer() {
+      return data().shareServer;
+   }
+
+   public static synchronized void setShareServer(boolean share) {
+      data().shareServer = share;
+      save();
+   }
+
+   /** Why your server isn't shared right now, or null when it is. */
+   @Nullable
+   public static String notSharingBecause() {
+      if (!shareServer()) {
+         return "turned off";
+      } else {
+         return com.nightshade.module.utility.NickHider.nickname() != null ? "Nick Hider is on" : null;
+      }
+   }
+
+   /** The address friends would use to join you: the server you're on, or your LAN world once it's open to LAN. Empty when there's none. */
+   public static String myAddress() {
+      Minecraft mc = Minecraft.getInstance();
+      if (!mc.isLocalServer()) {
+         net.minecraft.client.multiplayer.ServerData s = mc.getCurrentServer();
+         return s != null && !s.isRealm() && s.ip != null ? s.ip.trim() : "";
+      } else {
+         net.minecraft.client.server.IntegratedServer sp = mc.getSingleplayerServer();
+         String ip = sp != null && sp.isPublished() ? lanIp() : null;
+         return ip == null ? "" : ip + ":" + sp.getPort();
+      }
+   }
+
+   /** The address to tell friends in the background, or empty when sharing is off. */
+   public static String sharedAddress() {
+      return notSharingBecause() == null ? myAddress() : "";
+   }
+
+   @Nullable
+   private static String lanIp() {
+      try {
+         for (java.net.NetworkInterface ni : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+            if (ni.isUp() && !ni.isLoopback() && !ni.isVirtual()) {
+               for (java.net.InetAddress a : java.util.Collections.list(ni.getInetAddresses())) {
+                  if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress()) {
+                     return a.getHostAddress();
+                  }
+               }
+            }
+         }
+      } catch (Exception var4) {
+      }
+
+      return null;
+   }
+
+   public static boolean sameServer(String address) {
+      String mine = myAddress();
+      return !mine.isEmpty() && strip(mine).equals(strip(address));
+   }
+
+   private static String strip(String a) {
+      String s = a.trim().toLowerCase(Locale.ROOT);
+      return s.endsWith(":25565") ? s.substring(0, s.length() - 6) : s;
+   }
+
+   public static synchronized void invited(String from, String address) {
+      invites.removeIf(i -> i.from().equalsIgnoreCase(from));
+      invites.add(new Friends.Invite(from, address, System.currentTimeMillis()));
+      notice("Friends", from + " invited you to play. Open Friends to join.");
+   }
+
+   public static synchronized List<Friends.Invite> invites() {
+      long now = System.currentTimeMillis();
+      invites.removeIf(i -> now - i.at() > INVITE_MS);
+      return List.copyOf(invites);
+   }
+
+   public static synchronized void dismissInvite(String from) {
+      invites.removeIf(i -> i.from().equalsIgnoreCase(from));
+   }
+
    private static final class Data {
       Map<String, String> friends = new LinkedHashMap<>();
+      boolean shareServer = true;
    }
 }

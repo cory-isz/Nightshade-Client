@@ -35,6 +35,7 @@ public final class FriendsScreen extends NsMenuScreen {
    private List<FriendsScreen.Row> rows = List.of();
    private final NsButton players = new NsButton("Player list", NsButton.Style.SECONDARY, this::openVanilla);
    private final NsButton done = new NsButton("Done", NsButton.Style.SECONDARY, this::onClose);
+   private final NsButton share = new NsButton("", NsButton.Style.SECONDARY, () -> Friends.setShareServer(!Friends.shareServer()));
    private int panelX;
    private int panelY;
    private int panelW;
@@ -113,6 +114,14 @@ public final class FriendsScreen extends NsMenuScreen {
       }
 
       List<FriendsScreen.Row> out = new ArrayList<>();
+      List<Friends.Invite> invites = Friends.invites();
+      if (!invites.isEmpty()) {
+         out.add(new FriendsScreen.Row("Invites (" + invites.size() + ")", null, false, true));
+         for (Friends.Invite i : invites) {
+            out.add(new FriendsScreen.Row(i.from(), null, true, false, i.address()));
+         }
+      }
+
       if (!friendsHere.isEmpty()) {
          out.add(new FriendsScreen.Row("Friends here (" + friendsHere.size() + ")", null, false, true));
          out.addAll(friendsHere);
@@ -147,7 +156,22 @@ public final class FriendsScreen extends NsMenuScreen {
 
    private List<String> actions(FriendsScreen.Row r) {
       List<String> out = new ArrayList<>();
+      if (r.invite() != null) {
+         out.add("Join");
+         out.add("Dismiss");
+         return out;
+      }
+
       boolean self = r.name().equalsIgnoreCase(this.selfName());
+      Friends.Status st = r.friend() && r.info() == null ? Friends.status(r.name()) : null;
+      if (st != null && st.online() && !st.address().isEmpty() && !Friends.sameServer(st.address())) {
+         out.add("Join");
+      }
+
+      if (st != null && st.online() && !Friends.myAddress().isEmpty()) {
+         out.add("Invite");
+      }
+
       if (!self) {
          out.add(r.friend() ? "Unfriend" : "Add friend");
       }
@@ -186,7 +210,33 @@ public final class FriendsScreen extends NsMenuScreen {
             break;
          case "Message":
             this.openChat("/msg " + r.name() + " ");
+            break;
+         case "Join":
+            String address = this.joinAddress(r);
+            Friends.dismissInvite(r.name());
+            if (address.isEmpty()) {
+               break;
+            }
+
+            com.nightshade.util.RecentGames.connect(this.minecraft, this.parent, r.name() + "'s server", address);
+            break;
+         case "Invite":
+            CloudSync.inviteFriend(r.name(), Friends.myAddress(), error -> {
+               if (error == null) {
+                  NightshadeClient.client().notifications().success("Friends", "Invited " + r.name());
+               } else {
+                  NightshadeClient.client().notifications().warn("Friends", error);
+               }
+            });
+            break;
+         case "Dismiss":
+            Friends.dismissInvite(r.name());
       }
+   }
+
+   private String joinAddress(FriendsScreen.Row r) {
+      Friends.Status st = Friends.status(r.name());
+      return r.invite() != null ? r.invite() : (st == null ? "" : st.address());
    }
 
    private void openChat(String text) {
@@ -205,6 +255,7 @@ public final class FriendsScreen extends NsMenuScreen {
 
    public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
       this.layout();
+      CloudSync.pollFriends();
       this.rows = this.buildRows();
       this.renderPage(ctx, this.panelX, this.panelX + this.panelW);
       RenderUtil.horizontalGradient(ctx, this.panelX + 10, this.panelY, this.panelX + this.panelW / 2, this.panelY + 1, 0, Theme.accent());
@@ -219,6 +270,16 @@ public final class FriendsScreen extends NsMenuScreen {
       int by = this.panelY + this.panelH - 26;
       if (this.connected()) {
          this.players.render(ctx, this.panelX + 16, by, 90, 16, mouseX, mouseY);
+      }
+
+      String why = Friends.notSharingBecause();
+      this.share.label(why == null ? "Show my server: On" : "Show my server: Off");
+      int shareX = this.panelX + (this.connected() ? 112 : 16);
+      this.share.render(ctx, shareX, by, 130, 16, mouseX, mouseY);
+      if (tooltip == null && this.share.isHovered(mouseX, mouseY)) {
+         tooltip = why == null
+            ? "Friends who added you back can see the server you're on and join you"
+            : (why.equals("turned off") ? "Friends can't see your server. Click to share it" : "Hidden while Nick Hider is on");
       }
 
       this.done.render(ctx, this.panelX + this.panelW - 86, by, 70, 16, mouseX, mouseY);
@@ -301,8 +362,12 @@ public final class FriendsScreen extends NsMenuScreen {
                   int ping = r.info().getLatency();
                   int col = ping < 80 ? -8592501 : (ping < 180 ? -994716 : -30070);
                   Fonts.draw(ctx, ping + "ms", tx, y + 8, col, false);
+               } else if (r.invite() != null) {
+                  Fonts.draw(ctx, Fonts.trim("invited you to " + r.invite(), Math.max(30, x2 - 6 - pillsW - tx)), tx, y + 8, Theme.accentLight(), false);
                } else if (r.info() == null) {
-                  Fonts.draw(ctx, "not here", tx, y + 8, Theme.TEXT_DIM, false);
+                  Friends.Status st = r.friend() ? Friends.status(r.name()) : null;
+                  String where = st == null ? "not here" : (!st.online() ? "offline" : (st.address().isEmpty() ? "playing" : "on " + st.address()));
+                  Fonts.draw(ctx, Fonts.trim(where, Math.max(30, x2 - 6 - pillsW - tx)), tx, y + 8, st != null && st.online() ? -8592501 : Theme.TEXT_DIM, false);
                }
 
                int bx = x2 - 6;
@@ -327,6 +392,9 @@ public final class FriendsScreen extends NsMenuScreen {
                         case "Party" -> "Sends /party invite " + r.name() + " (on servers with parties)";
                         case "Copy" -> "Copy the name";
                         case "Add friend" -> "Get a notice when " + r.name() + " joins a server you're on";
+                        case "Join" -> "Join " + this.joinAddress(r);
+                        case "Invite" -> "Ask " + r.name() + " to join you on " + Friends.myAddress();
+                        case "Dismiss" -> "Ignore this invite";
                         default -> null;
                      };
                   }
@@ -345,7 +413,7 @@ public final class FriendsScreen extends NsMenuScreen {
 
    @Override
    protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
-      if ((!this.connected() || !this.players.click(mouseX, mouseY, button)) && !this.done.click(mouseX, mouseY, button)) {
+      if ((!this.connected() || !this.players.click(mouseX, mouseY, button)) && !this.done.click(mouseX, mouseY, button) && !this.share.click(mouseX, mouseY, button)) {
          int sx = this.searchX();
          if (button == 0 && RenderUtil.isHovered(mouseX, mouseY, sx, this.panelY + 10, sx + 150, this.panelY + 28)) {
             this.setFocused(this.search);
@@ -425,6 +493,9 @@ public final class FriendsScreen extends NsMenuScreen {
       this.search.setValue(text);
    }
 
-   private record Row(String name, @Nullable PlayerInfo info, boolean friend, boolean header) {
+   private record Row(String name, @Nullable PlayerInfo info, boolean friend, boolean header, @Nullable String invite) {
+      Row(String name, @Nullable PlayerInfo info, boolean friend, boolean header) {
+         this(name, info, friend, header, null);
+      }
    }
 }

@@ -196,5 +196,35 @@ check(snap.daily.length === 6 && snap.weekly.length === 2 && snap.daily[0].off =
   check(db.prepare("SELECT COUNT(*) n FROM shares WHERE uuid = ?").get(SU).n === 20, "only the newest 20 shares are kept");
   check((await call("GET", "/v1/share/" + sh.body.code)).status === 404, "the oldest share is gone");
 }
+{
+  // 1.54: friends' servers, join and invite (mutual friends only)
+  const A = (await signIn("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Alice")).body.token;
+  const B = (await signIn("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "Bob")).body.token;
+  const C = (await signIn("cccccccccccccccccccccccccccccccc", "Carol")).body.token;
+  check((await call("GET", "/v1/me/friends")).status === 401, "friends need a token");
+  check((await call("PUT", "/v1/me/friends", { names: "Bob" }, A)).status === 400, "friends must be a list");
+  await call("PUT", "/v1/me/friends", { names: ["bob", "Carol", "bad name!", "x".repeat(20)] }, A);
+  check(db.prepare("SELECT COUNT(*) n FROM friendlists WHERE uuid = ?").get("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").n === 2, "bad names are dropped");
+  await call("POST", "/v1/me/heartbeat", { server: "play.example.net", address: "play.example.net" }, B);
+  check((await call("GET", "/v1/me/friends", null, A)).body.friends.length === 0, "one-way friends see nothing");
+  await call("PUT", "/v1/me/friends", { names: ["ALICE"] }, B);
+  let fr = (await call("GET", "/v1/me/friends", null, A)).body.friends;
+  check(fr.length === 1 && fr[0].name === "Bob" && fr[0].online && fr[0].address === "play.example.net" && !fr[0].uuid, "mutual friends see each other's server");
+  await call("POST", "/v1/me/heartbeat", { server: "play.example.net" }, B);
+  fr = (await call("GET", "/v1/me/friends", null, A)).body.friends;
+  check(fr[0].online && fr[0].address === "", "no address when Bob stops sharing");
+  await call("POST", "/v1/me/heartbeat", { address: "evil host; drop" }, B);
+  check((await call("GET", "/v1/me/friends", null, A)).body.friends[0].address === "", "bad addresses are not stored");
+  db.prepare("UPDATE whereabouts SET ts = 1 WHERE uuid = ?").run("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+  check(!(await call("GET", "/v1/me/friends", null, A)).body.friends[0].online, "friends go offline when heartbeats stop");
+  check((await call("POST", "/v1/me/friends/invite", { to: "Carol", address: "192.168.1.5:51234" }, A)).status === 404, "can't invite a one-way friend");
+  check((await call("POST", "/v1/me/friends/invite", { to: "Bob", address: "bad;" }, A)).status === 400, "invite needs a valid address");
+  check((await call("POST", "/v1/me/friends/invite", { to: "Bob", address: "192.168.1.5:51234" }, A)).status === 200, "invite a mutual friend");
+  check((await call("POST", "/v1/me/friends/invite", { to: "Bob", address: "192.168.1.5:51234" }, A)).status === 429, "no invite spam");
+  const inv = (await call("POST", "/v1/me/heartbeat", null, B)).body.invites;
+  check(inv.length === 1 && inv[0].from === "Alice" && inv[0].address === "192.168.1.5:51234", "the invite arrives with the heartbeat");
+  check((await call("GET", "/v1/me/friends", null, B)).body.invites.length === 0, "an invite is delivered once");
+  check((await call("GET", "/v1/me/friends", null, C)).body.friends.length === 0, "Carol sees nobody");
+}
 console.log(fails ? `FAILED ${fails}/${n}` : `api: all ${n} checks passed`);
 process.exit(fails ? 1 : 0);

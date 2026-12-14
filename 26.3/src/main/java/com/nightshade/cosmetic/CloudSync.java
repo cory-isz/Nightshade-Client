@@ -192,6 +192,11 @@ public final class CloudSync {
             WORKER.submit(CloudSync::signIn);
          }
 
+         if (online && friendsDirtyAt > 0L && now - friendsDirtyAt > 1500L) {
+            friendsDirtyAt = 0L;
+            WORKER.submit(CloudSync::syncFriends);
+         }
+
          if (online && outfitDirtyAt > 0L && now - outfitDirtyAt > 1500L) {
             outfitDirtyAt = 0L;
             WORKER.submit(CloudSync::sendOutfit);
@@ -223,6 +228,79 @@ public final class CloudSync {
       }
    }
 
+   // ---- 1.54: friends' servers and invites ----
+
+   private static volatile long friendsDirtyAt = 1L; // send the list once after signing in
+   private static volatile long lastFriendsPoll;
+
+   public static void friendsChanged() {
+      friendsDirtyAt = System.currentTimeMillis();
+   }
+
+   /** Asks where friends are now; the Friends screen calls this while it's open. */
+   public static void pollFriends() {
+      long now = System.currentTimeMillis();
+      if (online() && now - lastFriendsPoll > 15000L) {
+         lastFriendsPoll = now;
+         WORKER.submit(() -> applyFriends(call("GET", "/v1/me/friends", null)));
+      }
+   }
+
+   private static void syncFriends() {
+      JsonObject b = new JsonObject();
+      com.google.gson.JsonArray names = new com.google.gson.JsonArray();
+      for (String n : com.nightshade.manager.Friends.all()) {
+         names.add(n);
+      }
+
+      b.add("names", names);
+      lastFriendsPoll = System.currentTimeMillis();
+      applyFriends(call("PUT", "/v1/me/friends", b));
+   }
+
+   private static void applyFriends(JsonObject r) {
+      if (r != null) {
+         if (r.has("friends")) {
+            List<com.nightshade.manager.Friends.Status> list = new ArrayList<>();
+            for (JsonElement e : r.getAsJsonArray("friends")) {
+               JsonObject o = e.getAsJsonObject();
+               list.add(new com.nightshade.manager.Friends.Status(o.get("name").getAsString(), o.get("online").getAsBoolean(), o.get("address").getAsString()));
+            }
+
+            com.nightshade.manager.Friends.setStatuses(list);
+         }
+
+         applyInvites(r);
+      }
+   }
+
+   private static void applyInvites(JsonObject r) {
+      if (r.has("invites")) {
+         for (JsonElement e : r.getAsJsonArray("invites")) {
+            JsonObject o = e.getAsJsonObject();
+            String from = o.get("from").getAsString(), address = o.get("address").getAsString();
+            Minecraft.getInstance().execute(() -> com.nightshade.manager.Friends.invited(from, address));
+         }
+      }
+   }
+
+   /** Invites a mutual friend to your server; done gets an error, or null when it was sent. Runs done on the game thread. */
+   public static void inviteFriend(String name, String address, java.util.function.Consumer<String> done) {
+      WORKER.submit(() -> {
+         String error;
+         if (!online()) {
+            error = "Sign in to Nightshade first (Wardrobe)";
+         } else {
+            JsonObject b = new JsonObject();
+            b.addProperty("to", name);
+            b.addProperty("address", address);
+            error = call("POST", "/v1/me/friends/invite", b) != null ? null : (lastError != null ? lastError : "Couldn't reach Nightshade - try again in a moment");
+         }
+
+         Minecraft.getInstance().execute(() -> done.accept(error));
+      });
+   }
+
    public static void outfitChanged() {
       outfitDirtyAt = System.currentTimeMillis();
    }
@@ -230,14 +308,22 @@ public final class CloudSync {
    public static void playedMinute() {
       if (online()) {
          String server = currentServer();
+         String address = com.nightshade.manager.Friends.sharedAddress();
          WORKER.submit(() -> {
-            JsonObject body = null;
+            JsonObject body = new JsonObject();
             if (server != null) {
-               body = new JsonObject();
                body.addProperty("server", server);
             }
 
+            if (!address.isEmpty()) {
+               body.addProperty("address", address);
+            }
+
             JsonObject r = call("POST", "/v1/me/heartbeat", body);
+            if (r != null) {
+               applyInvites(r);
+            }
+
             if (r != null && r.has("points")) {
                points = r.get("points").getAsInt();
                streak = r.get("streak").getAsInt();

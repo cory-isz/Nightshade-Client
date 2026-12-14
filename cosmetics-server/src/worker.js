@@ -333,6 +333,9 @@ async function heartbeat(request, env, uuid) {
   } else {
     await env.DB.prepare("DELETE FROM presence WHERE uuid = ?").bind(uuid).run();
   }
+  // Where friends can join you: only sent by the client when you allow it, and only ever shown to mutual friends.
+  await env.DB.prepare("INSERT INTO whereabouts (uuid, address, ts) VALUES (?, ?, ?) ON CONFLICT(uuid) DO UPDATE SET address = excluded.address, ts = excluded.ts")
+    .bind(uuid, cleanAddress(b.address), now).run();
   let countedMinute = false;
   let points = p.points, streak = p.streak, lastDay = p.last_day, active = p.active_minutes, lastBeat = p.last_beat;
   const day = utcDay(now), week = weekOf(day);
@@ -376,7 +379,68 @@ async function heartbeat(request, env, uuid) {
   if (countedMinute && active >= INVITE_MINUTES) {
     points += await payInvite(env, uuid, notes);
   }
-  return json({ points, streak, activeMinutes: active, weekMinutes, weekGoalDone: !!weekPaid, notes });
+  return json({ points, streak, activeMinutes: active, weekMinutes, weekGoalDone: !!weekPaid, notes, invites: await takeInvites(env, uuid, now) });
+}
+
+// ------------------------------------------------------------------ friends: where they play, join and invite
+
+const FRIENDS_MAX = 200;
+const INVITE_MS = 600000;      // an invite is good for 10 minutes
+const INVITE_AGAIN_MS = 30000; // and the same friend can't be invited again sooner than this
+const nameKey = (n) => (typeof n === "string" && /^[A-Za-z0-9_]{1,16}$/.test(n.trim()) ? n.trim().toLowerCase() : "");
+const cleanAddress = (a) => (typeof a === "string" && /^[A-Za-z0-9.\-_:\[\]]{3,255}$/.test(a.trim()) ? a.trim() : "");
+
+/** The client keeps the friends list; the server only needs the names, to tell who's mutual. */
+async function putFriends(request, env, uuid) {
+  const b = await body(request);
+  if (!Array.isArray(b.names)) return err(400, "names must be a list");
+  const keys = [...new Set(b.names.map(nameKey).filter(Boolean))].slice(0, FRIENDS_MAX);
+  await env.DB.batch([env.DB.prepare("DELETE FROM friendlists WHERE uuid = ?").bind(uuid),
+    ...keys.map((k) => env.DB.prepare("INSERT OR IGNORE INTO friendlists (uuid, name_key) VALUES (?, ?)").bind(uuid, k))]);
+  return getFriends(env, uuid);
+}
+
+/** Your friends who also have you as a friend, with the server they're on if they share it. */
+async function mutualFriends(env, uuid, now) {
+  const me = await player(env, uuid);
+  const r = await env.DB.prepare(`SELECT p.uuid, p.name, w.address, w.ts FROM friendlists f
+      JOIN players p ON lower(p.name) = f.name_key
+      JOIN friendlists back ON back.uuid = p.uuid AND back.name_key = ?
+      LEFT JOIN whereabouts w ON w.uuid = p.uuid
+      WHERE f.uuid = ? AND p.uuid <> ?`).bind(me.name.toLowerCase(), uuid, uuid).all();
+  return r.results.map((x) => {
+    const online = !!x.ts && x.ts > now - PRESENCE_MS;
+    return { uuid: x.uuid, name: x.name, online, address: online ? x.address || "" : "" };
+  });
+}
+
+async function getFriends(env, uuid) {
+  const now = Date.now();
+  const friends = (await mutualFriends(env, uuid, now)).map(({ uuid: _, ...f }) => f);
+  return json({ friends, invites: await takeInvites(env, uuid, now) });
+}
+
+/** Ask a mutual friend to join you. */
+async function inviteFriend(request, env, uuid) {
+  const b = await body(request);
+  const to = nameKey(b.to), address = cleanAddress(b.address);
+  if (!to || !address) return err(400, "Pick a friend and a server");
+  const now = Date.now();
+  const friend = (await mutualFriends(env, uuid, now)).find((f) => f.name.toLowerCase() === to);
+  if (!friend) return err(404, "You can only invite friends who added you back");
+  const me = await player(env, uuid);
+  const last = await env.DB.prepare("SELECT ts FROM friend_invites WHERE to_uuid = ? AND from_name = ?").bind(friend.uuid, me.name).first();
+  if (last && now - last.ts < INVITE_AGAIN_MS) return err(429, "You just invited " + friend.name);
+  await env.DB.prepare("INSERT INTO friend_invites (to_uuid, from_name, address, ts) VALUES (?, ?, ?, ?) ON CONFLICT(to_uuid, from_name) DO UPDATE SET address = excluded.address, ts = excluded.ts")
+    .bind(friend.uuid, me.name, address, now).run();
+  return json({ ok: true, online: friend.online });
+}
+
+/** Invites waiting for this player; each is handed out once. */
+async function takeInvites(env, uuid, now) {
+  const r = await env.DB.prepare("SELECT from_name, address, ts FROM friend_invites WHERE to_uuid = ? AND ts > ? ORDER BY ts").bind(uuid, now - INVITE_MS).all();
+  await env.DB.prepare("DELETE FROM friend_invites WHERE to_uuid = ? AND ts <= ?").bind(uuid, now).run();
+  return r.results.map((x) => ({ from: x.from_name, address: x.address, ts: x.ts }));
 }
 
 /** One minute played: if another signed-in Nightshade player is on the same server, it counts toward the together bonus. */
@@ -705,6 +769,9 @@ export default {
         case "GET /v1/me/settings": return getSettings(env, uuid);
         case "PUT /v1/me/settings": return putSettings(request, env, uuid);
         case "POST /v1/me/share": return shareProfile(request, env, uuid);
+        case "GET /v1/me/friends": return getFriends(env, uuid);
+        case "PUT /v1/me/friends": return putFriends(request, env, uuid);
+        case "POST /v1/me/friends/invite": return inviteFriend(request, env, uuid);
         case "POST /v1/auth/logout":
           await env.DB.prepare("DELETE FROM sessions WHERE uuid = ?").bind(uuid).run();
           return json({ ok: true });
