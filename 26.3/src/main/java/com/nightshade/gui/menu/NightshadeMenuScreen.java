@@ -978,10 +978,17 @@ public final class NightshadeMenuScreen extends NsMenuScreen {
                a,
                "Nightshade " + update.version() + " is out",
                "You have v" + NightshadeClient.VERSION + (full ? " (Modrinth has the NO-AUTO build)." : "."),
-               "Download it from Modrinth.",
+               com.nightshade.update.LauncherLink.present() ? "The Nightshade Launcher can install it." : "Download it from Modrinth.",
                () -> updateDismissed = true,
-               new String[]{"Get update"},
-               new Runnable[]{() -> Blaze3D.openUri(URI.create(update.url()))}
+               com.nightshade.update.LauncherLink.present() ? new String[]{"Update and close", "Modrinth"} : new String[]{"Get update"},
+               com.nightshade.update.LauncherLink.present()
+                  ? new Runnable[]{() -> {
+                     // the launcher swaps the jar after the game has closed, then the next start uses the new version
+                     if (com.nightshade.update.LauncherLink.requestUpdate(update.version())) {
+                        this.minecraft.stop();
+                     }
+                  }, () -> Blaze3D.openUri(URI.create(update.url()))}
+                  : new Runnable[]{() -> Blaze3D.openUri(URI.create(update.url()))}
             );
          } else {
             if (!NightshadeClient.client().config().hasFlag("modernMenuHintDone")) {
