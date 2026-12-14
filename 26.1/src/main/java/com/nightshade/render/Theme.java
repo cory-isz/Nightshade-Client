@@ -24,9 +24,9 @@ public final class Theme {
    public static final int TEXT = -1906960;
    public static int TEXT_MUTED = -5990460;
    public static int TEXT_DIM = -9545058;
-   public static final int SUCCESS = -10754917;
+   public static int SUCCESS = -10754917;
    public static final int WARNING = -14249;
-   public static final int DANGER = -41862;
+   public static int DANGER = -41862;
    public static int SWITCH_OFF = -14016955;
    public static int SCREEN_DIM = -2012937712;
    private static final float BASE_HUE = 0.69F;
@@ -133,6 +133,29 @@ public final class Theme {
          font = value;
          Fonts.clearCache();
       }
+   }
+
+   private static boolean reduceMotion;
+   private static boolean colorBlind;
+
+   /** Accessibility (2.0): no sliding, fading or parallax; menus just appear. */
+   public static boolean reduceMotion() {
+      return reduceMotion;
+   }
+
+   public static void setReduceMotion(boolean value) {
+      reduceMotion = value;
+   }
+
+   public static boolean colorBlind() {
+      return colorBlind;
+   }
+
+   /** Accessibility (2.0): good/bad shown as blue/orange instead of green/red, which most colour-blind players can tell apart. */
+   public static void setColorBlind(boolean value) {
+      colorBlind = value;
+      SUCCESS = value ? -11622145 : -10754917; // #4EA8FF : #5DE59B
+      DANGER = value ? -24806 : -41862;        // #FF9F1A : #FF5C7A
    }
 
    public static float animationSpeed() {

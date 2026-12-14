@@ -109,6 +109,7 @@ public final class ClientManager {
          ServerWatch.tick(client);
          Friends.tick(client);
          com.nightshade.mods.SpikeWatch.onTick(client);
+         com.nightshade.util.ModuleCheck.tick(client);
          com.nightshade.module.utility.ChatTabs.tick(client);
          RecentGames.tick(client);
          com.nightshade.mods.FirstFpsTest.tick(client);

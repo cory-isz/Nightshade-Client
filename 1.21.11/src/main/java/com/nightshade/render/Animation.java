@@ -29,7 +29,11 @@ public final class Animation {
 
    public float update() {
       long now = System.nanoTime();
-      if (this.lastNanos < 0L) {
+      if (Theme.reduceMotion()) {
+         this.value = this.target;
+         this.lastNanos = now;
+         return this.value;
+      } else if (this.lastNanos < 0L) {
          this.lastNanos = now;
          return this.value;
       } else {

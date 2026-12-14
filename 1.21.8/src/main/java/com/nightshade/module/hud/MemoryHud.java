@@ -41,12 +41,12 @@ public final class MemoryHud extends HudModule {
    protected void renderElement(GuiGraphics context, float tickDelta, boolean preview) {
       int w = this.getWidth();
       this.drawBackground(context, w, this.getHeight());
-      int color = this.used > 0.85F ? -41862 : (this.used > 0.7F ? -14249 : this.textColor.argb());
+      int color = this.used > 0.85F ? Theme.DANGER : (this.used > 0.7F ? -14249 : this.textColor.argb());
       Fonts.draw(context, this.text, 4, 4, color, this.shadow());
       if (this.showBar.get()) {
          int y = Fonts.height() + 5;
          RenderUtil.rect(context, 4, y, w - 4, y + 2, 1610612736);
-         RenderUtil.rect(context, 4, y, 4 + Math.round((w - 8) * this.used), y + 2, this.used > 0.85F ? -41862 : Theme.accent());
+         RenderUtil.rect(context, 4, y, 4 + Math.round((w - 8) * this.used), y + 2, this.used > 0.85F ? Theme.DANGER : Theme.accent());
       }
    }
 }

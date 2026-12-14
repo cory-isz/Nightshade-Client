@@ -167,9 +167,9 @@ public final class FpsPingHud extends HudModule {
          }
       } else {
          this.drawBackground(context, this.getWidth(), this.getHeight());
-         int fpsColor = this.colorQuality.get() ? (this.fps >= 60 ? -10754917 : (this.fps >= 30 ? -14249 : -41862)) : this.textColor.argb();
+         int fpsColor = this.colorQuality.get() ? (this.fps >= 60 ? Theme.SUCCESS : (this.fps >= 30 ? -14249 : Theme.DANGER)) : this.textColor.argb();
          int pingColor = this.colorQuality.get() && this.ping >= 0
-            ? (this.ping <= 80 ? -10754917 : (this.ping <= 180 ? -14249 : -41862))
+            ? (this.ping <= 80 ? Theme.SUCCESS : (this.ping <= 180 ? -14249 : Theme.DANGER))
             : this.textColor.argb();
          boolean shadow = this.shadow();
          int x = 4;

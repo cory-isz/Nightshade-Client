@@ -4,6 +4,7 @@ import com.nightshade.NightshadeClient;
 import com.nightshade.gui.menu.ClassicMenuScreen;
 import com.nightshade.gui.menu.NightshadeMenuScreen;
 import com.nightshade.gui.menu.PreviousMenuScreen;
+import com.nightshade.gui.menu.TourScreen;
 import com.nightshade.gui.menu.SetupWizardScreen;
 import com.nightshade.gui.menu.WhatsNewScreen;
 import com.nightshade.manager.ClientManager;
@@ -115,7 +116,7 @@ public final class MainMenuModule extends Module {
          Screen menu = "Aurora (1.12)".equals(s)
             ? new PreviousMenuScreen()
             : ("Classic (1.11)".equals(s) ? new ClassicMenuScreen() : new NightshadeMenuScreen());
-         return client.isInitialized() ? WhatsNewScreen.orMenu(menu) : menu;
+         return client.isInitialized() ? WhatsNewScreen.orMenu(TourScreen.orMenu(menu)) : menu;
       }
    }
 

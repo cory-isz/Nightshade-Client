@@ -52,7 +52,7 @@ public final class FrameTimeHud extends HudModule {
             sum += v;
             n++;
             worst = Math.max(worst, v);
-            int c = v <= 16.7F ? -1067719525 : (v <= 33.4F ? -1056978857 : -788571014);
+            int c = v <= 16.7F ? com.nightshade.render.ColorUtil.withAlpha(Theme.SUCCESS, 192) : (v <= 33.4F ? -1056978857 : com.nightshade.render.ColorUtil.withAlpha(Theme.DANGER, 208));
             ctx.fill(4 + i, this.y(v), 5 + i, 4 + H, c);
          }
       }

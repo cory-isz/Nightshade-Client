@@ -171,6 +171,7 @@ public final class SetupWizardScreen extends NsMenuScreen {
    private void done() {
       ConfigManager config = NightshadeClient.client().config();
       config.setFlag("setupDone");
+      config.setFlag("tourDue");
       config.saveDirty();
       this.minecraft.setScreen(MainMenuModule.createMenu());
    }

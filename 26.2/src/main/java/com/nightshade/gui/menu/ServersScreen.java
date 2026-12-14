@@ -303,7 +303,7 @@ public final class ServersScreen extends NsMenuScreen {
       } else if (!online(s)) {
          return -38015;
       } else {
-         return s.ping < 80L ? -10754917 : (s.ping < 160L ? -4594597 : (s.ping < 300L ? -14249 : -30147));
+         return s.ping < 80L ? Theme.SUCCESS : (s.ping < 160L ? -4594597 : (s.ping < 300L ? -14249 : -30147));
       }
    }
 
@@ -915,7 +915,7 @@ public final class ServersScreen extends NsMenuScreen {
          pingColor = -38015;
       } else {
          pingText = s.ping + " ms";
-         pingColor = s.ping < 80L ? -10754917 : (s.ping < 160L ? -4594597 : (s.ping < 300L ? -14249 : -30147));
+         pingColor = s.ping < 80L ? Theme.SUCCESS : (s.ping < 160L ? -4594597 : (s.ping < 300L ? -14249 : -30147));
       }
 
       int pw = Fonts.width(pingText);
@@ -1006,7 +1006,7 @@ public final class ServersScreen extends NsMenuScreen {
    private void drawPing(GuiGraphicsExtractor ctx, int x, int y, ServerData s) {
       if (!pinging(s)) {
          int bars = s.ping < 0L ? 0 : (s.ping < 80L ? 4 : (s.ping < 160L ? 3 : (s.ping < 300L ? 2 : 1)));
-         int color = bars >= 3 ? -10754917 : (bars == 2 ? -14249 : (bars == 1 ? -30147 : -38015));
+         int color = bars >= 3 ? Theme.SUCCESS : (bars == 2 ? -14249 : (bars == 1 ? -30147 : -38015));
 
          for (int i = 0; i < 4; i++) {
             int hgt = 3 + i * 2;

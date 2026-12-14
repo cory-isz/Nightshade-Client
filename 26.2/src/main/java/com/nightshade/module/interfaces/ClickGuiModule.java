@@ -62,6 +62,19 @@ public final class ClickGuiModule extends Module {
       new NumberSetting("Background Dim", "How much the game is darkened behind the GUI", 55.0, 0.0, 90.0, 5.0, "%")
    );
    private final BooleanSetting showDescriptions = this.add(new BooleanSetting("Show Descriptions", "Show module descriptions on cards", true));
+   private final BooleanSetting settingHelp = this.add(new BooleanSetting("Setting Explanations", "Show a short line under every setting that says what it does", true))
+      .onChange(this::applyTheme);
+   private final ModeSetting textSize = this.add(
+      new ModeSetting("Text Size", "Makes the Modules menu and its text bigger and easier to read", "Normal", "Normal", "Large", "Larger")
+   );
+   private final BooleanSetting reduceMotion = this.add(
+         new BooleanSetting("Reduce Motion", "Menus appear without sliding, fading or moving with the mouse", false)
+      )
+      .onChange(this::applyTheme);
+   private final BooleanSetting colorBlind = this.add(
+         new BooleanSetting("Colour-blind Colours", "Show good and bad (like ping and FPS) in blue and orange instead of green and red", false)
+      )
+      .onChange(this::applyTheme);
    private final BooleanSetting replaceBinds = this.add(
       new BooleanSetting("Replace Conflicting Binds", "Assigning a used key removes it from the other module", false)
    );
@@ -97,6 +110,11 @@ public final class ClickGuiModule extends Module {
 
       Theme.setFont(this.font.get());
       Theme.setAnimationSpeed(this.animationSpeed.floatValue());
+      if (this.reduceMotion != null) {
+         Theme.setReduceMotion(this.reduceMotion.get());
+         Theme.setColorBlind(this.colorBlind.get());
+         com.nightshade.gui.settings.SettingComponent.explain = this.settingHelp.get();
+      }
    }
 
    private static MenuBackground.Palette nearestPalette(int argb) {
@@ -135,7 +153,8 @@ public final class ClickGuiModule extends Module {
    }
 
    public float guiScale() {
-      return this.guiScale.floatValue();
+      float text = this.textSize.is("Larger") ? 1.3F : (this.textSize.is("Large") ? 1.15F : 1.0F);
+      return this.guiScale.floatValue() * text;
    }
 
    public int backgroundDimAlpha() {

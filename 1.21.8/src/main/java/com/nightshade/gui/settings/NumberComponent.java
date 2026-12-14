@@ -47,7 +47,7 @@ public final class NumberComponent extends SettingComponent<NumberSetting> {
 
    @Override
    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-      if (button == 0 && this.isHovered(mouseX, mouseY) && mouseY >= this.y + 14) {
+      if (button == 0 && this.isHovered(mouseX, mouseY) && mouseY >= this.y + 14 && mouseY < this.y + this.height()) {
          this.dragging = true;
          this.update(mouseX);
          return true;

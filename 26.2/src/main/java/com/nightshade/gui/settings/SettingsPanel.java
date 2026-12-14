@@ -119,7 +119,7 @@ public final class SettingsPanel {
                return y;
             }
 
-            y += component.height() + 3;
+            y += component.fullHeight() + 3;
          }
       }
 
@@ -140,7 +140,7 @@ public final class SettingsPanel {
          height += 16;
 
          for (SettingComponent<?> component : section.getValue()) {
-            height += component.height() + 3;
+            height += component.fullHeight() + 3;
          }
       }
 
@@ -240,7 +240,7 @@ public final class SettingsPanel {
          for (SettingComponent<?> component : section.getValue()) {
             component.render(ctx, this.x, rowY, this.w, mouseX, mouseY);
             if (this.matches(component)) {
-               RenderUtil.roundedOutline(ctx, this.x - 1, rowY - 1, this.x + this.w + 1, rowY + component.height() + 1, 4, Theme.accentLight());
+               RenderUtil.roundedOutline(ctx, this.x - 1, rowY - 1, this.x + this.w + 1, rowY + component.fullHeight() + 1, 4, Theme.accentLight());
             }
 
             ModuleSetting<?> setting = component.setting();
@@ -253,7 +253,7 @@ public final class SettingsPanel {
                this.resetRects.put(component, new int[]{rx, rowY + 4, rx + rw, rowY + 15});
             }
 
-            rowY += component.height() + 3;
+            rowY += component.fullHeight() + 3;
          }
       }
    }

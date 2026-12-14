@@ -19,7 +19,7 @@ public final class ScreenTransitions {
 
    private static float progress(Screen screen) {
       Long t = OPENED.get(screen);
-      return t == null ? 1.0F : Math.min(1.0F, (float)(System.nanoTime() - t) / 1.0E9F / 0.2F);
+      return t == null || com.nightshade.render.Theme.reduceMotion() ? 1.0F : Math.min(1.0F, (float)(System.nanoTime() - t) / 1.0E9F / 0.2F);
    }
 
    public static void register() {

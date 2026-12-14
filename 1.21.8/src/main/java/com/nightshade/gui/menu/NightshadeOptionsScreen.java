@@ -78,6 +78,18 @@ public final class NightshadeOptionsScreen extends NsMenuScreen {
       this.grid
          .add(
             new MenuTiles.Tile(
+               "tour",
+               "Take the tour",
+               "A one-minute look at modules, the HUD, Wardrobe, Friends and Accessibility",
+               PixelIcons.ICON_STAR,
+               () -> this.open(new TourScreen(this)),
+               true,
+               false
+            )
+         );
+      this.grid
+         .add(
+            new MenuTiles.Tile(
                "boost",
                "Boost FPS",
                "Install the best performance mods in one click, and test your FPS",

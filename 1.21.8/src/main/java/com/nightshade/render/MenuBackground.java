@@ -50,8 +50,9 @@ public final class MenuBackground {
    }
 
    public static void parallax(double mouseX, double mouseY, int width, int height) {
-      targetParallaxX = (float)(mouseX / Math.max(1, width) - 0.5);
-      targetParallaxY = (float)(mouseY / Math.max(1, height) - 0.5);
+      boolean still = Theme.reduceMotion();
+      targetParallaxX = still ? 0.0F : (float)(mouseX / Math.max(1, width) - 0.5);
+      targetParallaxY = still ? 0.0F : (float)(mouseY / Math.max(1, height) - 0.5);
    }
 
    private static void stepParallax() {

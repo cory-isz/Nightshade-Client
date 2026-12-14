@@ -8,6 +8,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public abstract class SettingComponent<S extends ModuleSetting<?>> {
    public static int modifiers;
+   /** 2.0: a short line under each setting saying what it does (off: only in the tooltip). */
+   public static boolean explain = true;
+   private static final int EXPLAIN_H = 11;
    protected final S setting;
    protected int x;
    protected int y;
@@ -23,13 +26,25 @@ public abstract class SettingComponent<S extends ModuleSetting<?>> {
 
    public abstract int height();
 
+   private boolean explains() {
+      return explain && this.setting.getDescription() != null && !this.setting.getDescription().isEmpty();
+   }
+
+   /** The row's height including its explanation line. */
+   public final int fullHeight() {
+      return this.height() + (this.explains() ? EXPLAIN_H : 0);
+   }
+
    public final void render(GuiGraphicsExtractor ctx, int x, int y, int width, int mouseX, int mouseY) {
       this.x = x;
       this.y = y;
       this.width = width;
       boolean hovered = this.isHovered(mouseX, mouseY);
-      RenderUtil.roundedRect(ctx, x, y, x + width, y + this.height(), 3, hovered ? Theme.PANEL_HOVER : Theme.PANEL);
+      RenderUtil.roundedRect(ctx, x, y, x + width, y + this.fullHeight(), 3, hovered ? Theme.PANEL_HOVER : Theme.PANEL);
       this.draw(ctx, mouseX, mouseY);
+      if (this.explains()) {
+         Fonts.draw(ctx, Fonts.trim(this.setting.getDescription(), width - 12), x + 6, y + this.height() - 1, Theme.TEXT_DIM, false);
+      }
    }
 
    protected abstract void draw(GuiGraphicsExtractor var1, int var2, int var3);
@@ -40,7 +55,7 @@ public abstract class SettingComponent<S extends ModuleSetting<?>> {
    }
 
    public boolean isHovered(double mouseX, double mouseY) {
-      return RenderUtil.isHovered(mouseX, mouseY, this.x, this.y, this.x + this.width, this.y + this.height());
+      return RenderUtil.isHovered(mouseX, mouseY, this.x, this.y, this.x + this.width, this.y + this.fullHeight());
    }
 
    public boolean isLabelHovered(double mouseX, double mouseY) {

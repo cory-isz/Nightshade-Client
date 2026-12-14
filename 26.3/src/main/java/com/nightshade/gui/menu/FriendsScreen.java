@@ -360,14 +360,14 @@ public final class FriendsScreen extends NsMenuScreen {
 
                if (r.info() != null && r.info().getLatency() > 0) {
                   int ping = r.info().getLatency();
-                  int col = ping < 80 ? -8592501 : (ping < 180 ? -994716 : -30070);
+                  int col = ping < 80 ? Theme.SUCCESS : (ping < 180 ? -994716 : Theme.DANGER);
                   Fonts.draw(ctx, ping + "ms", tx, y + 8, col, false);
                } else if (r.invite() != null) {
                   Fonts.draw(ctx, Fonts.trim("invited you to " + r.invite(), Math.max(30, x2 - 6 - pillsW - tx)), tx, y + 8, Theme.accentLight(), false);
                } else if (r.info() == null) {
                   Friends.Status st = r.friend() ? Friends.status(r.name()) : null;
                   String where = st == null ? "not here" : (!st.online() ? "offline" : (st.address().isEmpty() ? "playing" : "on " + st.address()));
-                  Fonts.draw(ctx, Fonts.trim(where, Math.max(30, x2 - 6 - pillsW - tx)), tx, y + 8, st != null && st.online() ? -8592501 : Theme.TEXT_DIM, false);
+                  Fonts.draw(ctx, Fonts.trim(where, Math.max(30, x2 - 6 - pillsW - tx)), tx, y + 8, st != null && st.online() ? Theme.SUCCESS : Theme.TEXT_DIM, false);
                }
 
                int bx = x2 - 6;
