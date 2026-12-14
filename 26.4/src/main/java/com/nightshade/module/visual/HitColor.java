@@ -8,6 +8,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.nightshade.mixin.accessor.OverlayTextureAccessor;
 import com.nightshade.module.Module;
 import com.nightshade.module.ModuleCategory;
+import com.nightshade.event.events.TickEvent;
 import com.nightshade.module.setting.ColorSetting;
 import com.nightshade.util.EffectProbe;
 
@@ -15,8 +16,17 @@ public final class HitColor extends Module {
    public static final int VANILLA = -1291911168;
    private final ColorSetting color = this.add(new ColorSetting("Color", "Hurt tint colour (alpha = strength)", -1602458369)).onChange(this::applyIfEnabled);
 
+   private boolean applied;
+
    public HitColor() {
       super("Hit Color", "Changes the colour entities flash when hit", ModuleCategory.VISUAL);
+      // Enabled from saved settings at startup runs before the renderer exists, so apply on the first tick.
+      this.listen(TickEvent.Post.class, event -> {
+         if (!this.applied && mc.gameRenderer != null) {
+            this.applied = true;
+            write(this.color.argb());
+         }
+      });
    }
 
    private void applyIfEnabled() {
@@ -27,11 +37,13 @@ public final class HitColor extends Module {
 
    @Override
    protected void onEnable() {
+      this.applied = mc.gameRenderer != null;
       write(this.color.argb());
    }
 
    @Override
    protected void onDisable() {
+      this.applied = false;
       write(-1291911168);
    }
 
