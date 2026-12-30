@@ -55,6 +55,9 @@ public final class CloudSync {
    private static volatile UUID signedInAs;
    private static volatile boolean signingIn;
    private static long lastAttempt;
+   private static final int MAX_SIGN_IN_TRIES = 10;
+   private static volatile int signInFails;
+   private static UUID triedAs;
    private static volatile int points;
    private static volatile int streak;
    private static volatile Set<String> owned = Set.of();
@@ -185,8 +188,13 @@ public final class CloudSync {
             token = null;
          }
 
+         if (me != null && !me.equals(triedAs)) { // switching account gets a fresh set of tries
+            triedAs = me;
+            signInFails = 0;
+         }
+
          // retry a failed sign-in after a minute, not ten: a failed first try at startup left the menu offline
-         if (!online && !signingIn && now - lastAttempt > 60000L) {
+         if (!online && !signingIn && signInFails < MAX_SIGN_IN_TRIES && now - lastAttempt > 60000L) {
             lastAttempt = now;
             signingIn = true;
             WORKER.submit(CloudSync::signIn);
@@ -526,6 +534,12 @@ public final class CloudSync {
       } catch (Exception var15) {
          status = "Cosmetics sync failed - working offline";
       } finally {
+         if (online) {
+            signInFails = 0;
+         } else if (++signInFails >= MAX_SIGN_IN_TRIES) {
+            status = "Sign-in failed " + MAX_SIGN_IN_TRIES + " times - restart the game to try again";
+         }
+
          signingIn = false;
       }
    }
@@ -697,7 +711,9 @@ public final class CloudSync {
          if (r.statusCode() == 401 && token != null && !path.startsWith("/v1/auth")) {
             online = false;
             token = null;
-            lastAttempt = 0L;
+            if (!signingIn) { // an expired saved token during sign-in must still wait its minute
+               lastAttempt = 0L;
+            }
          }
 
          if (r.statusCode() / 100 == 2) {
