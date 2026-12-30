@@ -226,5 +226,7 @@ check(snap.daily.length === 6 && snap.weekly.length === 2 && snap.daily[0].off =
   check((await call("GET", "/v1/me/friends", null, B)).body.invites.length === 0, "an invite is delivered once");
   check((await call("GET", "/v1/me/friends", null, C)).body.friends.length === 0, "Carol sees nobody");
 }
+// Every sign-in runs this clean-up: a full scan of the log used up D1's daily row-read limit and took the server down.
+check(/USING.*INDEX signin_log_time/.test(db.prepare("EXPLAIN QUERY PLAN DELETE FROM signin_log WHERE time < ?").all(0)[0].detail), "sign-in log clean-up uses an index");
 console.log(fails ? `FAILED ${fails}/${n}` : `api: all ${n} checks passed`);
 process.exit(fails ? 1 : 0);
